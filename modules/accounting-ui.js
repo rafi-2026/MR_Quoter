@@ -2307,6 +2307,18 @@
     });
   }
 
+  if (typeof window !== 'undefined' && !window.__qdAcctRtBound) {
+    window.__qdAcctRtBound = true;
+    window.addEventListener('qd:realtime-sync', async (e) => {
+      const res = e && e.detail && e.detail.resource;
+      if (res && !['vouchers', 'accounts', 'inventory', 'documents', 'db'].includes(res)) return;
+      if (document.getElementById('accountingTabContent')) {
+        try { cachedAccounts = await apiGet('/api/accounts'); } catch (_) {}
+        renderActiveTab();
+      }
+    });
+  }
+
   // Export to window
   window.viewAccounting = viewAccounting;
 })();

@@ -86,32 +86,53 @@
   <script src="/modules/accounting-ui.js"></script>
   <style>
     :root {
-      --ink: #0f172a;
-      --ink2: #334155;
-      --mute: #64748b;
-      --paper: #f8fafc;
-      --card: #ffffff;
-      --line: #e2e8f0;
-      --line2: #f1f5f9;
-      --pri: #4f46e5;
-      --pri-d: #4338ca;
-      --pri-l: #eef2ff;
-      --glass: #4f46e5;
-      --glass-d: #3730a3;
-      --glass-l: #eef2ff;
-      --bronze: #d97706;
-      --bronze-l: #fffbeb;
-      --ok: #10b981;
-      --ok-l: #ecfdf5;
-      --warn: #f59e0b;
-      --warn-l: #fffbeb;
-      --bad: #ef4444;
-      --bad-l: #fef2f2;
-      --blue: #0284c7;
-      --blue-l: #f0f9ff;
-      --upvc: #7c3aed;
-      --upvc-l: #f5f3ff;
-      --r: 8px;
+      /* Design Palette Tokens */
+      --purple-500: #B79AFF;
+      --purple-400: #C9AEFF;
+      --purple-300: #D9C5FF;
+      --purple-200: #E6D9FF;
+      --purple-100: #F2ECFF;
+      --purple-50:  #FAF7FF;
+
+      /* Accessibility Tokens (WCAG AA >= 4.5:1) */
+      --text-primary: #2A1B4D;
+      --text-muted:   #6B5B95;
+      --accent-strong: #7C5CE0;
+
+      /* Softened Semantic Status Tokens */
+      --ok: #15803d;
+      --ok-l: #eefcf4;
+      --warn: #b45309;
+      --warn-l: #fef7e6;
+      --bad: #be123c;
+      --bad-l: #fdf0f4;
+      --blue: #5b4bc4;
+      --blue-l: #f3efff;
+      --bronze: #b45309;
+      --bronze-l: #fef7e6;
+
+      /* App Semantic Mappings */
+      --ink: var(--text-primary);
+      --ink2: var(--text-primary);
+      --mute: var(--text-muted);
+      --paper: var(--purple-100);
+      --card: var(--purple-50);
+      --line: var(--purple-300);
+      --line2: var(--purple-200);
+      --pri: var(--purple-500);
+      --pri-d: var(--purple-400);
+      --pri-l: var(--purple-100);
+      --glass: var(--accent-strong);
+      --glass-d: var(--accent-strong);
+      --glass-l: var(--purple-100);
+      --upvc: var(--accent-strong);
+      --upvc-l: var(--purple-100);
+      --shadow-soft: 0 12px 32px rgba(42, 27, 77, 0.10), 0 2px 8px rgba(124, 92, 224, 0.08);
+      --shadow-card: 0 6px 20px rgba(42, 27, 77, 0.06), 0 1px 4px rgba(124, 92, 224, 0.06);
+      --focus-ring: 0 0 0 3px rgba(124, 92, 224, 0.28);
+      --r: 14px;
+      --r-lg: 24px;
+      --r-pill: 9999px;
     }
 
     * {
@@ -4080,6 +4101,427 @@
         padding-bottom: 6mm;
       }
     }
+
+    /* Real-time sync indicator */
+    .rt-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      background: #f1f5f9;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+      line-height: 1.3;
+      user-select: none;
+    }
+    .rt-pill .rt-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #94a3b8;
+      flex-shrink: 0;
+    }
+    .rt-pill.live {
+      background: #ecfdf5;
+      color: #065f46;
+      border-color: #a7f3d0;
+    }
+    .rt-pill.live .rt-dot {
+      background: #10b981;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+    }
+    .rt-pill.reconnecting {
+      background: #fffbeb;
+      color: #92400e;
+      border-color: #fde68a;
+    }
+    .rt-pill.reconnecting .rt-dot {
+      background: #f59e0b;
+      animation: rtPulse 1.1s infinite ease-in-out;
+    }
+    @keyframes rtPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    /* ==========================================================================
+       CENTRAL PURPLE THEME OVERRIDES (All UI surfaces use CSS tokens only)
+       ========================================================================== */
+    body, .app, .main {
+      background: var(--purple-100);
+      color: var(--text-primary);
+    }
+
+    a, .tbl a.rl {
+      color: var(--accent-strong);
+    }
+
+    /* Login / Signup / Forgot-password */
+    .auth-wrap {
+      background: linear-gradient(135deg, var(--purple-100) 0%, var(--purple-200) 100%) !important;
+      color: var(--text-primary);
+    }
+    .auth-top-header {
+      background: var(--purple-50) !important;
+      border-bottom: 1px solid var(--purple-300) !important;
+      box-shadow: var(--shadow-card);
+    }
+    .auth-brand-title, .auth-card-title {
+      color: var(--text-primary) !important;
+    }
+    .auth-brand-email, .auth-card-subtitle, .auth-field-label {
+      color: var(--text-muted) !important;
+    }
+    .auth-glass-card {
+      background: var(--purple-50) !important;
+      border: 1px solid var(--purple-300) !important;
+      border-radius: var(--r-lg) !important;
+      box-shadow: var(--shadow-soft) !important;
+    }
+    .auth-glass-card::before {
+      background: linear-gradient(90deg, var(--purple-500), var(--accent-strong)) !important;
+    }
+    .auth-input-field {
+      background: var(--purple-200) !important;
+      border: 1px solid var(--purple-300) !important;
+      border-radius: var(--r-pill) !important;
+      color: var(--text-primary) !important;
+    }
+    .auth-input-field::placeholder {
+      color: var(--text-muted) !important;
+    }
+    .auth-input-field:focus {
+      border-color: var(--accent-strong) !important;
+      box-shadow: var(--focus-ring) !important;
+      background: var(--purple-50) !important;
+      outline: none;
+    }
+    .auth-submit-btn {
+      background: var(--purple-500) !important;
+      color: var(--text-primary) !important;
+      border: 1px solid var(--purple-400) !important;
+      border-radius: var(--r-pill) !important;
+      box-shadow: var(--shadow-card) !important;
+      font-weight: 700 !important;
+    }
+    .auth-submit-btn:hover:not(:disabled) {
+      background: var(--purple-400) !important;
+    }
+    .auth-nav-btn {
+      border-radius: var(--r-pill) !important;
+      border: 1px solid var(--purple-300) !important;
+      background: var(--purple-200) !important;
+      color: var(--text-primary) !important;
+    }
+    .auth-nav-btn:hover, .auth-login-btn {
+      background: var(--purple-500) !important;
+      color: var(--text-primary) !important;
+    }
+    .auth-forgot-link {
+      color: var(--accent-strong) !important;
+    }
+    .float-card {
+      background: var(--purple-50) !important;
+      border: 1px solid var(--purple-300) !important;
+      border-radius: 18px !important;
+      box-shadow: var(--shadow-card) !important;
+      color: var(--text-primary) !important;
+    }
+
+    /* Sidebar & Mobile Top Bar */
+    .side-nav {
+      background: var(--purple-200) !important;
+      border-right: 1px solid var(--purple-300) !important;
+      color: var(--text-primary) !important;
+    }
+    .brand {
+      border-bottom: 1px solid var(--purple-300) !important;
+    }
+    .brand b, .me b {
+      color: var(--text-primary) !important;
+    }
+    .brand span, .me .role {
+      color: var(--text-muted) !important;
+    }
+    .mono {
+      background: var(--purple-500) !important;
+      color: var(--text-primary) !important;
+      border-radius: 14px !important;
+      box-shadow: var(--shadow-card) !important;
+    }
+    .nav a {
+      color: var(--text-primary) !important;
+      border-radius: var(--r-pill) !important;
+    }
+    .nav a:hover {
+      background: var(--purple-300) !important;
+      color: var(--text-primary) !important;
+    }
+    .nav a.on {
+      background: var(--purple-500) !important;
+      color: var(--text-primary) !important;
+      font-weight: 700 !important;
+      box-shadow: var(--shadow-card) !important;
+    }
+    .me {
+      background: var(--purple-200) !important;
+      border-top: 1px solid var(--purple-300) !important;
+    }
+    .me button {
+      color: var(--accent-strong) !important;
+    }
+    .mob-header {
+      background: var(--purple-50) !important;
+      border-bottom: 1px solid var(--purple-300) !important;
+      color: var(--text-primary) !important;
+    }
+
+    /* Cards, Top Bars, KPIs */
+    .card, .kpi, .ph-bar {
+      background: var(--purple-50) !important;
+      border: 1px solid var(--purple-300) !important;
+      border-radius: 16px !important;
+      box-shadow: var(--shadow-card) !important;
+      color: var(--text-primary) !important;
+    }
+    #liveClock {
+      background: var(--purple-50) !important;
+      border-color: var(--purple-300) !important;
+      color: var(--text-primary) !important;
+      border-radius: 14px !important;
+    }
+
+    /* Tables */
+    .tbl th {
+      background: var(--purple-200) !important;
+      color: var(--text-primary) !important;
+      border-bottom: 1px solid var(--purple-300) !important;
+    }
+    .tbl td {
+      border-bottom: 1px solid var(--purple-300) !important;
+      color: var(--text-primary);
+    }
+    .tbl tbody tr:nth-child(even) td {
+      background: var(--purple-100);
+    }
+    .tbl tbody tr:hover td {
+      background: var(--purple-300) !important;
+    }
+
+    /* Inputs, Selects, Textareas */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+    select,
+    textarea {
+      background: var(--purple-200);
+      border: 1px solid var(--purple-300);
+      color: var(--text-primary);
+      border-radius: 12px;
+    }
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):focus,
+    select:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent-strong);
+      box-shadow: var(--focus-ring);
+      background: var(--purple-50);
+    }
+    input::placeholder, textarea::placeholder {
+      color: var(--text-muted);
+    }
+    select option {
+      background: var(--purple-50);
+      color: var(--text-primary);
+    }
+
+    /* Buttons & Chips */
+    .btn {
+      background: var(--purple-200);
+      border: 1px solid var(--purple-300);
+      color: var(--text-primary);
+      border-radius: var(--r-pill);
+      transition: background 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn:hover {
+      background: var(--purple-400);
+      color: var(--text-primary);
+    }
+    .btn.pri {
+      background: var(--purple-500) !important;
+      border-color: var(--purple-400) !important;
+      color: var(--text-primary) !important;
+      font-weight: 600;
+    }
+    .btn.pri:hover {
+      background: var(--purple-400) !important;
+    }
+    .chip {
+      background: var(--purple-200);
+      border: 1px solid var(--purple-300);
+      color: var(--text-primary);
+      border-radius: var(--r-pill);
+    }
+    .chip:hover {
+      background: var(--purple-300);
+    }
+    .chip.on {
+      background: var(--purple-500);
+      border-color: var(--accent-strong);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* Modals & Toasts */
+    .modal {
+      background: var(--purple-50) !important;
+      border: 1px solid var(--purple-300) !important;
+      border-radius: 20px !important;
+      box-shadow: var(--shadow-soft) !important;
+      color: var(--text-primary) !important;
+    }
+    .modal-head, .modal-foot {
+      background: var(--purple-50) !important;
+      border-color: var(--purple-300) !important;
+    }
+    .modal-back {
+      background: rgba(42, 27, 77, 0.35) !important;
+      backdrop-filter: blur(4px);
+    }
+    .toast {
+      background: var(--purple-50);
+      color: var(--text-primary);
+      border: 1px solid var(--purple-300);
+      border-radius: var(--r-pill);
+      box-shadow: var(--shadow-soft);
+    }
+    .toast.ok { background: var(--ok-l); color: var(--ok); border-color: var(--ok); }
+    .toast.bad { background: var(--bad-l); color: var(--bad); border-color: var(--bad); }
+
+    /* Keep printable document pages crisp white */
+    .doc-page, .sheet.doc {
+      background: #ffffff !important;
+      color: #1b2a2f !important;
+    }
+
+    /* Paginated preview, print & full-page letterhead */
+    .doc-pages {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      padding: 18px 0 28px;
+    }
+
+    .doc-page {
+      position: relative;
+      background: #ffffff;
+      color: #1b2a2f;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+      overflow: hidden;
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .doc-lh-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      user-select: none;
+      overflow: hidden;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .doc-lh-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .doc-lh-logo {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      max-width: 90%;
+      max-height: 90%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .doc-page-inner {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+    }
+
+    .doc-page-header {
+      flex-shrink: 0;
+    }
+
+    .doc-page-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .doc-page-footer {
+      flex-shrink: 0;
+      margin-top: auto;
+      padding-top: 6px;
+    }
+
+    @media (max-width: 820px) {
+      #preview.on {
+        overflow-x: auto;
+      }
+      .doc-pages {
+        align-items: flex-start;
+        padding: 12px;
+      }
+    }
+
+    @media print {
+      .doc-pages {
+        display: block;
+        padding: 0;
+        margin: 0;
+        gap: 0;
+      }
+
+      .doc-page {
+        margin: 0 !important;
+        box-shadow: none !important;
+        overflow: hidden !important;
+        page-break-after: always;
+        break-after: page;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .doc-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+
+      .doc-lh-layer,
+      .doc-lh-img,
+      .doc-lh-logo,
+      .doc-hdr-modern,
+      .doc-ftr-modern {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
   </style>
 </head>
 
@@ -4225,6 +4667,9 @@
     const isFileProtocol = typeof window !== 'undefined' && (window.location.protocol === 'file:' || !window.location.origin || window.location.origin === 'null');
     const CLOUD = !isFileProtocol && (typeof window !== 'undefined' && window.__CLOUD_MODE__ === true);
     let db = null, me = null, saveT = null, memSess = null;
+    if (typeof window !== 'undefined' && !Object.getOwnPropertyDescriptor(window, 'db')) {
+      Object.defineProperty(window, 'db', { get: () => db, set: (v) => { db = v; }, configurable: true });
+    }
 
     /* --- local (single-file) mode --- */
     const KEY = 'quotedesk_v1', SKEY = 'quotedesk_session';
@@ -4241,24 +4686,303 @@
     const setMasterSess = v => { try { v ? sessionStorage.setItem(MSKEY, '1') : sessionStorage.removeItem(MSKEY) } catch (e) { } };
 
     /* --- cloud mode --- */
+    const RT_CLIENT_ID = 'c_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    if (typeof window !== 'undefined') window.RT_CLIENT_ID = RT_CLIENT_ID;
+
     async function apiGet(url) { const r = await fetch(url, { credentials: 'include' }); if (!r.ok) throw new Error(r.status); return r.json() }
-    async function apiPost(url, body) { const r = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || r.status) } return r.json() }
-    async function apiPut(url, body) { const r = await fetch(url, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || r.status) } return r.json() }
-    async function apiDelete(url) { const r = await fetch(url, { method: 'DELETE', credentials: 'include' }); if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || r.status) } return r.json() }
+    async function apiPost(url, body) { const r = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Client-Id': RT_CLIENT_ID }, body: JSON.stringify(body) }); if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || r.status) } return r.json() }
+    async function apiPut(url, body) { const r = await fetch(url, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Client-Id': RT_CLIENT_ID }, body: JSON.stringify(body) }); if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || r.status) } return r.json() }
+    async function apiDelete(url) { const r = await fetch(url, { method: 'DELETE', credentials: 'include', headers: { 'X-Client-Id': RT_CLIENT_ID } }); if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || r.status) } return r.json() }
 
     async function loadDbCloud() {
       try { const data = await apiGet('/api/db'); return data } catch (e) { return null }
     }
+    let _persistInFlight = false;
     function persistCloud(now) {
       clearTimeout(saveT);
-      const f = async () => { try { return await apiPost('/api/db', db) } catch (e) { toast('Save failed — check your connection.', 'bad') } };
+      const f = async () => {
+        _persistInFlight = true;
+        try { return await apiPost('/api/db', db); }
+        catch (e) { toast('Save failed — check your connection.', 'bad'); }
+        finally { _persistInFlight = false; }
+      };
       if (now) return f(); else { saveT = setTimeout(f, 600); return Promise.resolve(); }
     }
 
     /* --- unified API --- */
     function loadDb() { if (CLOUD) return null; return loadDbLocal() }   // sync local only; cloud is async
-    function persist(now) { if (CLOUD) return persistCloud(now); else return persistLocal(now); }
-    window.addEventListener('beforeunload', () => { if (db && !CLOUD) persistLocal(true) });
+    function persist(now) {
+      if (CLOUD) return persistCloud(now);
+      const res = persistLocal(now);
+      if (window.RealtimeSync && window.RealtimeSync.notifyLocalChange) {
+        window.RealtimeSync.notifyLocalChange();
+      }
+      return res;
+    }
+    window.addEventListener('beforeunload', () => {
+      if (db && !CLOUD) persistLocal(true);
+      if (window.RealtimeSync) window.RealtimeSync.disconnect();
+    });
+
+    /* --- Real-time Auto-Sync Engine (SSE + Smart Fallback + In-Place Merge) --- */
+    const RealtimeSync = (function () {
+      let es = null;
+      let pollTimer = null;
+      let debounceTimer = null;
+      let bc = null;
+      let status = 'offline'; // 'live' | 'reconnecting' | 'local' | 'offline'
+      let wasDisconnected = false;
+      let pendingUiRefresh = false;
+      let lastSyncAt = 0;
+
+      function setStatus(next) {
+        status = next;
+        updateStatusPills();
+      }
+
+      function updateStatusPills() {
+        const label = status === 'live'
+          ? 'Live'
+          : (status === 'reconnecting' ? 'Reconnecting...' : (status === 'local' ? 'Live (Local)' : 'Offline'));
+        const cls = status === 'live' || status === 'local' ? 'live' : (status === 'reconnecting' ? 'reconnecting' : '');
+        ['#rtStatusPill', '#mobRtPill'].forEach(sel => {
+          const el = document.querySelector(sel);
+          if (!el) return;
+          el.className = 'rt-pill' + (cls ? ' ' + cls : '');
+          el.innerHTML = '<span class="rt-dot"></span><span>' + label + '</span>';
+        });
+      }
+
+      function mergeCollectionInPlace(targetArr, incomingArr, idKey = 'id') {
+        if (!Array.isArray(incomingArr)) return targetArr;
+        if (!Array.isArray(targetArr)) return incomingArr.slice();
+        const existingMap = new Map();
+        targetArr.forEach(item => {
+          if (item && item[idKey] != null) existingMap.set(item[idKey], item);
+        });
+        const merged = incomingArr.map(inc => {
+          if (inc && inc[idKey] != null && existingMap.has(inc[idKey])) {
+            const cur = existingMap.get(inc[idKey]);
+            Object.keys(cur).forEach(k => { if (!(k in inc)) delete cur[k]; });
+            Object.assign(cur, inc);
+            return cur;
+          }
+          return inc;
+        });
+        targetArr.length = 0;
+        merged.forEach(m => targetArr.push(m));
+        return targetArr;
+      }
+
+      function mergeDbInPlace(incoming) {
+        if (!incoming || typeof incoming !== 'object' || !db) return;
+        const listKeys = ['quotes', 'customers', 'products', 'items', 'profiles', 'materials', 'productTemplates', 'users', 'companies'];
+        listKeys.forEach(k => {
+          if (Array.isArray(incoming[k])) {
+            db[k] = db[k] || [];
+            mergeCollectionInPlace(db[k], incoming[k], 'id');
+          }
+        });
+        if (incoming.settings && typeof incoming.settings === 'object') {
+          db.settings = db.settings || {};
+          Object.assign(db.settings, incoming.settings);
+          if (incoming.settings.bank) {
+            db.settings.bank = Object.assign(db.settings.bank || {}, incoming.settings.bank);
+          }
+        }
+        if (incoming.seq && typeof incoming.seq === 'object') {
+          db.seq = Object.assign(db.seq || {}, incoming.seq);
+        }
+        if (incoming.costingSettings && typeof incoming.costingSettings === 'object') {
+          db.costingSettings = Object.assign(db.costingSettings || {}, incoming.costingSettings);
+        }
+        if (incoming.companyStats) db.companyStats = incoming.companyStats;
+        if (typeof applyThemeColors === 'function') applyThemeColors();
+      }
+
+      function isUserBusyEditing() {
+        const modalOn = document.querySelector('#modal.on, .modal.on');
+        const previewOn = document.querySelector('#preview.on');
+        if (modalOn || previewOn) return true;
+        const ae = document.activeElement;
+        if (ae && ae.closest && ae.closest('#main') && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) {
+          return true;
+        }
+        return false;
+      }
+
+      function refreshUiInPlace(ev) {
+        if (!me || !db) return;
+        if (isUserBusyEditing()) {
+          pendingUiRefresh = true;
+          return;
+        }
+        pendingUiRefresh = false;
+        const r = typeof route === 'function' ? route() : { name: 'dash' };
+        const winY = window.scrollY || 0;
+        const mainEl = document.querySelector('#main');
+        const mainY = mainEl ? mainEl.scrollTop : 0;
+
+        if (r.name === 'documents' || r.name === 'document' || r.name === 'accounting') {
+          window.dispatchEvent(new CustomEvent('qd:realtime-sync', { detail: ev || { resource: r.name } }));
+        } else if (typeof renderCurrentRouteInPlace === 'function') {
+          renderCurrentRouteInPlace();
+        }
+
+        requestAnimationFrame(() => {
+          window.scrollTo(0, winY);
+          if (mainEl) mainEl.scrollTop = mainY;
+        });
+      }
+
+      async function pullAndMergeDb(ev) {
+        if (!CLOUD || !me || _persistInFlight || saveT) return;
+        try {
+          const fresh = await loadDbCloud();
+          if (fresh) {
+            mergeDbInPlace(fresh);
+            lastSyncAt = Date.now();
+            refreshUiInPlace(ev);
+          }
+        } catch (e) { }
+      }
+
+      function scheduleSync(ev) {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+          const res = ev && ev.resource;
+          if (!res || res === 'db' || res === 'quotes' || res === 'companies' || res === 'users' || res === 'other') {
+            pullAndMergeDb(ev);
+          } else {
+            window.dispatchEvent(new CustomEvent('qd:realtime-sync', { detail: ev }));
+          }
+        }, 250);
+      }
+
+      function startFallbackPolling() {
+        if (pollTimer) return;
+        pollTimer = setInterval(() => {
+          if (CLOUD && me && status === 'reconnecting') {
+            pullAndMergeDb({ type: 'poll', resource: 'db' });
+          }
+        }, 8000);
+      }
+
+      function stopFallbackPolling() {
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+      }
+
+      function onWindowFocusOrOnline() {
+        if (CLOUD && me) {
+          if (!es || es.readyState === 2) connect();
+          else if (Date.now() - lastSyncAt > 5000) pullAndMergeDb({ type: 'focus', resource: 'db' });
+        }
+      }
+
+      function onActivityEnd() {
+        if (pendingUiRefresh && !isUserBusyEditing()) {
+          refreshUiInPlace({ type: 'deferred', resource: 'db' });
+        }
+      }
+
+      let listenersBound = false;
+      function bindGlobalListeners() {
+        if (listenersBound) return;
+        listenersBound = true;
+        window.addEventListener('online', onWindowFocusOrOnline);
+        window.addEventListener('focus', onWindowFocusOrOnline);
+        document.addEventListener('focusout', () => setTimeout(onActivityEnd, 120));
+        document.addEventListener('click', (e) => {
+          if (pendingUiRefresh) setTimeout(onActivityEnd, 150);
+        });
+      }
+
+      function connect() {
+        bindGlobalListeners();
+        if (!me) return;
+
+        if (!CLOUD) {
+          if (!bc && typeof BroadcastChannel !== 'undefined') {
+            bc = new BroadcastChannel('quotedesk_local_sync');
+            bc.onmessage = (msg) => {
+              if (!msg.data || msg.data.clientId === RT_CLIENT_ID) return;
+              const fresh = loadDbLocal();
+              if (fresh) {
+                mergeDbInPlace(fresh);
+                refreshUiInPlace({ type: 'local', resource: 'db' });
+              }
+            };
+          }
+          setStatus('local');
+          return;
+        }
+
+        if (es) {
+          es.close();
+          es = null;
+        }
+
+        setStatus('reconnecting');
+        const url = '/api/realtime/stream?clientId=' + encodeURIComponent(RT_CLIENT_ID);
+        es = new EventSource(url, { withCredentials: true });
+
+        es.addEventListener('connected', () => {
+          const needCatchup = wasDisconnected;
+          wasDisconnected = false;
+          stopFallbackPolling();
+          setStatus('live');
+          if (needCatchup) pullAndMergeDb({ type: 'reconnect', resource: 'db' });
+        });
+
+        es.addEventListener('sync', (e) => {
+          try {
+            const ev = JSON.parse(e.data || '{}');
+            if (ev.clientId && ev.clientId === RT_CLIENT_ID) return;
+            scheduleSync(ev);
+          } catch (err) { }
+        });
+
+        es.onerror = () => {
+          wasDisconnected = true;
+          setStatus('reconnecting');
+          startFallbackPolling();
+        };
+      }
+
+      function disconnect() {
+        clearTimeout(debounceTimer);
+        stopFallbackPolling();
+        if (es) {
+          es.close();
+          es = null;
+        }
+        if (bc) {
+          bc.close();
+          bc = null;
+        }
+        wasDisconnected = false;
+        setStatus('offline');
+      }
+
+      function notifyLocalChange() {
+        if (bc) {
+          try { bc.postMessage({ clientId: RT_CLIENT_ID, ts: Date.now() }); } catch (e) { }
+        }
+      }
+
+      return {
+        connect,
+        disconnect,
+        updateStatusPills,
+        notifyLocalChange,
+        getStatus: () => status,
+        getClientId: () => RT_CLIENT_ID
+      };
+    })();
+    if (typeof window !== 'undefined') window.RealtimeSync = RealtimeSync;
     function toast(msg, kind) {
       const t = document.createElement('div');
       t.className = 'toast ' + (kind || '');
@@ -4322,6 +5046,10 @@
           prefix: 'QT/Q', validity: 30, gstRate: 18, headerStyle: 'modern',
           approvalMode: 'rules', approvalAbove: 500000, maxDisc: 10, terms: DEF_TERMS, pay: DEF_PAY,
           bank: { acName: '', bank: '', acNo: '', ifsc: '', branch: '' }, headerImg: '', footerImg: '',
+          letterheadMode: 'header_footer', letterheadImg: '', letterheadPageSize: 'a4',
+          letterheadApplyTo: 'all', letterheadOpacity: 100, letterheadCenterLogo: false,
+          letterheadLogoSize: 90, letterheadMarginTop: 15, letterheadMarginBottom: 15,
+          letterheadMarginLeft: 13, letterheadMarginRight: 13, showPageNumbers: true,
           authorisedDefault: 'Managing Director', authorisedTitleDefault: 'Authorised Signatory',
           glass: [{ name: '5 mm clear glass', add: 0 }, { name: '5 mm tinted glass', add: 25 }, { name: '6 mm toughened clear', add: 45 }, { name: '5+5 mm laminated', add: 90 }, { name: 'DGU 6+12+6 mm toughened', add: 180 }, { name: '6 mm reflective toughened', add: 70 }],
           finish: [{ name: 'Standard (anodised / white)', add: 0 }, { name: 'Powder coated - standard colour', add: 30 }, { name: 'Black matt', add: 35 }, { name: 'Wooden finish', add: 70 }]
@@ -5125,6 +5853,28 @@
     window.addEventListener('hashchange', () => { closeModal(); renderApp() });
     const go = h => { if (location.hash === h) renderApp(); else location.hash = h };
 
+    function renderCurrentRouteInPlace() {
+      const r = route();
+      const v = {
+        dash: viewDash,
+        quotes: viewQuotes,
+        quote: viewQuote,
+        customers: viewCustomers,
+        rates: viewRates,
+        users: viewUsers,
+        settings: viewSettings,
+        companies: viewCompanies,
+        registrations: viewRegistrations,
+        audit: viewAudit,
+        documents: window.viewDocuments || viewDash,
+        document: window.viewDocument || viewDash,
+        accounting: window.viewAccounting || viewDash
+      }[r.name];
+      if ((r.name === 'users' || r.name === 'settings') && !isAdmin() && !isMaster()) { go('#/dash'); return }
+      if ((r.name === 'companies' || r.name === 'audit' || r.name === 'registrations') && !isMaster()) { go('#/dash'); return }
+      (v || viewDash)(r.arg);
+    }
+
     function renderApp() {
       closeModal();
       const r = route();
@@ -5167,7 +5917,8 @@
               <span class="mob-sub">${esc(coName)}</span>
             </div>
           </div>
-          <div class="mob-right">
+          <div class="mob-right" style="display:flex;align-items:center;gap:6px">
+            <span class="rt-pill" id="mobRtPill"><span class="rt-dot"></span><span>Live</span></span>
             <div class="mob-clock-pill" id="mobClock"></div>
           </div>
         </header>
@@ -5185,6 +5936,9 @@
             <div style="padding:10px 14px;border:1px solid #e2e8f0;border-radius:10px;margin:12px 14px;background:#f8fafc" id="liveClock"></div>
             <nav class="nav" id="mainNav">${nav.map(([k, t]) => `<a href="#/${k}" class="${name === k ? 'on' : ''}">${t}</a>`).join('')}</nav>
             <div class="me">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                <span class="rt-pill" id="rtStatusPill"><span class="rt-dot"></span><span>Live</span></span>
+              </div>
               <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
                 <div style="width:32px;height:32px;border-radius:50%;background:#4f46e5;color:#fff;display:grid;place-items:center;font-weight:700;font-size:0.85rem">${esc((me.name || 'U').slice(0, 1).toUpperCase())}</div>
                 <div style="line-height:1.2"><b>${esc(me.name)}</b><span class="role">${ROLES[me.role] || me.role}</span></div>
@@ -5199,24 +5953,11 @@
         <main class="main" id="main"></main>
       </div>`;
       updateLiveClock();
-      const v = {
-        dash: viewDash,
-        quotes: viewQuotes,
-        quote: viewQuote,
-        customers: viewCustomers,
-        rates: viewRates,
-        users: viewUsers,
-        settings: viewSettings,
-        companies: viewCompanies,
-        registrations: viewRegistrations,
-        audit: viewAudit,
-        documents: window.viewDocuments || viewDash,
-        document: window.viewDocument || viewDash,
-        accounting: window.viewAccounting || viewDash
-      }[r.name];
-      if ((r.name === 'users' || r.name === 'settings') && !isAdmin() && !isMaster()) { go('#/dash'); return }
-      if ((r.name === 'companies' || r.name === 'audit' || r.name === 'registrations') && !isMaster()) { go('#/dash'); return }
-      (v || viewDash)(r.arg);
+      if (window.RealtimeSync) {
+        if (RealtimeSync.getStatus() === 'offline') RealtimeSync.connect();
+        RealtimeSync.updateStatusPills();
+      }
+      renderCurrentRouteInPlace();
       window.scrollTo(0, 0);
       const mainEl = $('#main');
       if (mainEl && window.FM && window.FM.pageEnter) {
@@ -5986,6 +6727,7 @@
     }
 
     function viewLogin() {
+      if (window.RealtimeSync) window.RealtimeSync.disconnect();
       const showIntro = !sessionStorage.getItem('mq_intro_played');
       root.innerHTML = `
         ${showIntro ? `
@@ -6074,12 +6816,6 @@
                 <div class="fc-title">Tax Invoice &amp; Delivery Challan</div>
                 <div class="fc-gst-row">
                   <div>Dual GSTINs: <b>33AABCD1234E1Z1</b></div>
-                  <div>E-Way Bill: <b style="color:#0284c7">998877665544</b></div>
-                  <div>Vehicle: <b>TN-09-CD-5678</b></div>
-                </div>
-              </div>
-            </div>
-
             <!-- Floating Card 4: Factory Material Requisition MRL -->
             <div class="float-card card-mrl">
               <div class="fc-head">
@@ -6753,41 +7489,50 @@
   <div><b>${esc(s.company || 'Quotation')}</b> &bull; Ref: <b>${esc(q.no)}</b> (${fmtDate(q.date)})</div>
   <button onclick="window.print()">🖨️ Print / Save as PDF</button>
 </div>
-<div class="sheet doc">${docHTML(q)}</div>
+${(function () { try { const el = buildQuotePages(q); return el ? el.outerHTML : '<div class="sheet doc">' + docHTML(q) + '</div>'; } catch (e) { return '<div class="sheet doc">' + docHTML(q) + '</div>'; } })()}
 </body>
 </html>`;
       download(`Quote_${safeNo}.html`, htmlDoc, 'text/html');
       toast('Downloaded Quotation document file.');
     }
     async function generateQuotePdfBlob(q) {
+      const s = db.settings || {};
+      const dim = (window.QuoteDeskPrint && window.QuoteDeskPrint.getPageDimensions)
+        ? window.QuoteDeskPrint.getPageDimensions(s)
+        : { size: 'a4', widthMm: 210, heightMm: 297 };
+      const safeName = `Quotation_${(q.no || 'quote').replace(/[/\\?%*:|"<>]/g, '_')}.pdf`;
+
       const container = document.createElement('div');
-      container.style.position = 'fixed';
-      container.style.left = '0';
-      container.style.top = '0';
-      container.style.width = '210mm';
-      container.style.maxWidth = '210mm';
-      container.style.zIndex = '-9999';
-      container.style.pointerEvents = 'none';
-      container.style.opacity = '1';
-      container.style.background = '#ffffff';
-      container.innerHTML = `<div class="sheet doc" style="box-shadow:none;margin:0;padding:0;width:100%">${docHTML(q)}</div>`;
+      container.style.cssText = `position:fixed;left:0;top:0;width:${dim.widthMm}mm;z-index:-9999;pointer-events:none;opacity:1;background:#ffffff;`;
+
+      let pagesEl = null;
+      if (window.QuoteDeskPrint && window.QuoteDeskPrint.buildPaginatedPages) {
+        pagesEl = buildQuotePages(q);
+        container.appendChild(pagesEl);
+      } else {
+        container.innerHTML = `<div class="sheet doc" style="box-shadow:none;margin:0;padding:0;width:100%">${docHTML(q)}</div>`;
+      }
+
       document.body.appendChild(container);
       renderDocQr(q, container);
-      // Wait for layout and canvas rendering
       await new Promise(r => setTimeout(r, 150));
 
-      const opt = {
-        margin: [6, 6, 6, 6],
-        filename: `Quotation_${(q.no || 'quote').replace(/[/\\?%*:|"<>]/g, '_')}.pdf`,
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0 },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-      };
-
       try {
+        if (pagesEl && window.QuoteDeskPrint && window.QuoteDeskPrint.exportPagesToPdf) {
+          const pdfBlob = await window.QuoteDeskPrint.exportPagesToPdf(pagesEl, safeName, s, { save: false });
+          document.body.removeChild(container);
+          return pdfBlob;
+        }
         if (typeof html2pdf === 'undefined') {
           throw new Error('PDF generator library loading, please try again in a moment.');
         }
+        const opt = {
+          margin: 0,
+          filename: safeName,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0 },
+          jsPDF: { unit: 'mm', format: dim.size, orientation: 'portrait' }
+        };
         const pdfBlob = await html2pdf().set(opt).from(container).output('blob');
         document.body.removeChild(container);
         return pdfBlob;
@@ -10203,13 +10948,92 @@
    <label class="f"><span>Branch</span><input name="b_branch" value="${esc(s.bank.branch)}"></label>
    <label class="f"><span>UPI ID (for QR code on printouts)</span><input name="b_upiId" value="${esc(s.bank.upiId || '')}" placeholder="e.g. yourshop@okaxis"></label></div></div></div>
   <div>
-  <div class="card"><h3>Letterhead (Full Page Banner Mode)</h3><div class="mute sm" style="margin-bottom:8px">Used when Header Layout is set to &ldquo;Full Letterhead Image&rdquo;.</div>
-   <div class="sm" style="font-weight:500">Header</div>
-   ${getHeaderImg() ? `<img src="${getHeaderImg()}" alt="Header" style="width:100%;max-height:120px;object-fit:contain;border:1px solid var(--line);border-radius:4px;margin:4px 0 8px">` : `<div class="mute sm" style="padding:10px;background:var(--bg);border:1px dashed var(--line);border-radius:4px;margin:4px 0 8px;text-align:center">No header image uploaded.</div>`}
-   <div class="acts"><button class="btn sm pri" data-act="imgUp" data-k="headerImg">${getHeaderImg() ? 'Upload new header' : 'Upload header'}</button>${getHeaderImg() ? `<button class="btn sm bad" data-act="imgReset" data-k="headerImg">Remove</button>` : ''}</div>
-   <div class="sm" style="font-weight:500;margin-top:14px">Footer</div>
-   ${getFooterImg() ? `<img src="${getFooterImg()}" alt="Footer" style="width:100%;max-height:120px;object-fit:contain;border:1px solid var(--line);border-radius:4px;margin:4px 0 8px">` : `<div class="mute sm" style="padding:10px;background:var(--bg);border:1px dashed var(--line);border-radius:4px;margin:4px 0 8px;text-align:center">No footer image uploaded.</div>`}
-   <div class="acts"><button class="btn sm pri" data-act="imgUp" data-k="footerImg">${getFooterImg() ? 'Upload new footer' : 'Upload footer'}</button>${getFooterImg() ? `<button class="btn sm bad" data-act="imgReset" data-k="footerImg">Remove</button>` : ''}</div></div>
+  <div class="card" id="set_letterhead">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+      <h3 style="margin:0">Letterhead &amp; Page Layout</h3>
+      <button type="button" class="btn sm" data-act="previewLetterheadSample">👁️ Full Preview</button>
+    </div>
+    <div class="mute sm" style="margin-bottom:12px">Choose how headers, footers, and full-page letterhead artwork appear in Preview, Print, and PDF exports.</div>
+
+    <div class="grid g2" style="margin-bottom:12px">
+      <label class="f"><span>Letterhead Mode</span>
+        <select name="letterheadMode" id="lh_mode">
+          <option value="none" ${s.letterheadMode === 'none' ? 'selected' : ''}>None (Plain document)</option>
+          <option value="header_footer" ${(!s.letterheadMode || s.letterheadMode === 'header_footer') ? 'selected' : ''}>Header / Footer only</option>
+          <option value="full_page" ${s.letterheadMode === 'full_page' ? 'selected' : ''}>Full-page letterhead (Background)</option>
+        </select>
+      </label>
+      <label class="f"><span>Page Size</span>
+        <select name="letterheadPageSize" id="lh_pageSize">
+          <option value="a4" ${s.letterheadPageSize !== 'letter' ? 'selected' : ''}>A4 (210 &times; 297 mm)</option>
+          <option value="letter" ${s.letterheadPageSize === 'letter' ? 'selected' : ''}>Letter (8.5 &times; 11 in)</option>
+        </select>
+      </label>
+    </div>
+
+    <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;margin-bottom:12px;cursor:pointer">
+      <input type="checkbox" id="lh_showPageNumbers" ${s.showPageNumbers !== false ? 'checked' : ''}>
+      <span>Show page numbers in footer (e.g. &ldquo;Page 1 of 3&rdquo;)</span>
+    </label>
+
+    <div id="lh_hf_panel" style="${(!s.letterheadMode || s.letterheadMode === 'header_footer') ? '' : 'display:none;'}border-top:1px solid var(--line);padding-top:12px;margin-top:8px">
+      <div class="mute sm" style="margin-bottom:8px">Banner images below are used when Quotation Header Layout is set to &ldquo;Full Letterhead Image&rdquo;.</div>
+      <div class="sm" style="font-weight:500">Header Banner</div>
+      ${getHeaderImg() ? `<img src="${getHeaderImg()}" alt="Header" style="width:100%;max-height:100px;object-fit:contain;border:1px solid var(--line);border-radius:4px;margin:4px 0 8px">` : `<div class="mute sm" style="padding:10px;background:var(--bg);border:1px dashed var(--line);border-radius:4px;margin:4px 0 8px;text-align:center">No header image uploaded.</div>`}
+      <div class="acts"><button type="button" class="btn sm pri" data-act="imgUp" data-k="headerImg">${getHeaderImg() ? 'Upload new header' : 'Upload header'}</button>${getHeaderImg() ? `<button type="button" class="btn sm bad" data-act="imgReset" data-k="headerImg">Remove</button>` : ''}</div>
+      <div class="sm" style="font-weight:500;margin-top:12px">Footer Banner</div>
+      ${getFooterImg() ? `<img src="${getFooterImg()}" alt="Footer" style="width:100%;max-height:100px;object-fit:contain;border:1px solid var(--line);border-radius:4px;margin:4px 0 8px">` : `<div class="mute sm" style="padding:10px;background:var(--bg);border:1px dashed var(--line);border-radius:4px;margin:4px 0 8px;text-align:center">No footer image uploaded.</div>`}
+      <div class="acts"><button type="button" class="btn sm pri" data-act="imgUp" data-k="footerImg">${getFooterImg() ? 'Upload new footer' : 'Upload footer'}</button>${getFooterImg() ? `<button type="button" class="btn sm bad" data-act="imgReset" data-k="footerImg">Remove</button>` : ''}</div>
+    </div>
+
+    <div id="lh_full_panel" style="${s.letterheadMode === 'full_page' ? '' : 'display:none;'}border-top:1px solid var(--line);padding-top:12px;margin-top:8px">
+      <div class="sm" style="font-weight:600;margin-bottom:4px">Full-Page Letterhead Image / PDF</div>
+      <div class="mute sm" style="margin-bottom:8px">Upload PNG, JPG, or PDF (first page is converted automatically).</div>
+      <div id="lh_thumb_wrap" style="margin-bottom:8px">
+        ${s.letterheadImg ? `<div style="display:flex;align-items:center;gap:12px;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:6px"><img src="${s.letterheadImg}" alt="Letterhead preview" style="width:64px;height:90px;object-fit:cover;border:1px solid var(--line);border-radius:4px;background:#fff"><div class="sm"><div style="font-weight:600">Letterhead uploaded</div><div class="mute sm">Ready for preview &amp; PDF</div></div></div>` : `<div class="mute sm" style="padding:12px;background:var(--bg);border:1px dashed var(--line);border-radius:4px;text-align:center">No full-page letterhead uploaded yet.</div>`}
+      </div>
+      <div class="acts" style="margin-bottom:12px">
+        <button type="button" class="btn sm pri" data-act="letterheadUpload">${s.letterheadImg ? 'Replace Letterhead' : 'Upload PNG / JPG / PDF'}</button>
+        ${s.letterheadImg ? `<button type="button" class="btn sm bad" data-act="imgReset" data-k="letterheadImg">Remove</button>` : ''}
+      </div>
+
+      <div class="grid g2" style="margin-bottom:10px">
+        <label class="f"><span>Apply to</span>
+          <select id="lh_applyTo" name="letterheadApplyTo">
+            <option value="all" ${s.letterheadApplyTo !== 'first' ? 'selected' : ''}>All pages</option>
+            <option value="first" ${s.letterheadApplyTo === 'first' ? 'selected' : ''}>First page only</option>
+          </select>
+        </label>
+        <label class="f"><span>Opacity (<b id="lh_opacity_val">${s.letterheadOpacity != null ? s.letterheadOpacity : 100}%</b>)</span>
+          <input type="range" id="lh_opacity" min="10" max="100" step="5" value="${s.letterheadOpacity != null ? s.letterheadOpacity : 100}">
+        </label>
+      </div>
+
+      <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;margin-bottom:10px;cursor:pointer">
+        <input type="checkbox" id="lh_centerLogo" ${s.letterheadCenterLogo ? 'checked' : ''}>
+        <span><b>Center logo only</b> mode (places logo centered on page as watermark/emblem)</span>
+      </label>
+
+      <div id="lh_logoSize_wrap" style="${s.letterheadCenterLogo ? '' : 'display:none;'}margin-bottom:10px">
+        <label class="f"><span>Center Logo Width (<b id="lh_logoSize_val">${s.letterheadLogoSize || 90} mm</b>)</span>
+          <input type="range" id="lh_logoSize" min="20" max="180" step="5" value="${s.letterheadLogoSize || 90}">
+        </label>
+      </div>
+
+      <div class="sm" style="font-weight:600;margin:10px 0 6px">Content Safe-Area Margins (mm)</div>
+      <div class="grid g2" style="gap:8px">
+        <label class="f"><span>Top (mm)</span><input type="number" id="lh_mTop" min="0" max="80" value="${s.letterheadMarginTop != null ? s.letterheadMarginTop : 15}"></label>
+        <label class="f"><span>Bottom (mm)</span><input type="number" id="lh_mBottom" min="0" max="80" value="${s.letterheadMarginBottom != null ? s.letterheadMarginBottom : 15}"></label>
+        <label class="f"><span>Left (mm)</span><input type="number" id="lh_mLeft" min="0" max="60" value="${s.letterheadMarginLeft != null ? s.letterheadMarginLeft : 13}"></label>
+        <label class="f"><span>Right (mm)</span><input type="number" id="lh_mRight" min="0" max="60" value="${s.letterheadMarginRight != null ? s.letterheadMarginRight : 13}"></label>
+      </div>
+    </div>
+
+    <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+      <div class="sm" style="font-weight:600;margin-bottom:6px">Live Page Preview</div>
+      <div id="lh_live_preview" style="display:flex;justify-content:center;background:#e2e8f0;padding:12px;border-radius:6px"></div>
+    </div>
+  </div>
   <div class="card" id="set5"><h3>Company Seal &amp; Authorised Signature</h3>
    <div class="mute sm" style="margin-bottom:12px">Upload your company official seal/stamp and authorized signatory signature to appear automatically on all quotations.</div>
    <div class="grid g2" style="gap:14px">
@@ -10273,6 +11097,7 @@
 
   </div></div>`;
 
+      bindLetterheadSettingsEvents();
       // Check cloud database status
       setTimeout(async () => {
         try {
@@ -10303,6 +11128,185 @@
         }
       }, 250);
     }
+
+    function renderLetterheadLiveMiniPreview() {
+      const host = $('#lh_live_preview');
+      if (!host) return;
+      const s = db.settings || {};
+      const mode = s.letterheadMode || 'header_footer';
+      const isLetter = s.letterheadPageSize === 'letter';
+      const wMm = isLetter ? 215.9 : 210;
+      const hMm = isLetter ? 279.4 : 297;
+      const scale = 0.72;
+      const wPx = Math.round(wMm * scale);
+      const hPx = Math.round(hMm * scale);
+      const op = Math.min(100, Math.max(10, Number(s.letterheadOpacity ?? 100))) / 100;
+      const logoPct = Math.round((Math.min(180, Math.max(20, Number(s.letterheadLogoSize || 90))) / wMm) * 100);
+      const mT = Math.round((s.letterheadMarginTop ?? 15) * scale);
+      const mB = Math.round((s.letterheadMarginBottom ?? 15) * scale);
+      const mL = Math.round((s.letterheadMarginLeft ?? 13) * scale);
+      const mR = Math.round((s.letterheadMarginRight ?? 13) * scale);
+
+      let bgHtml = '';
+      if (mode === 'full_page' && s.letterheadImg) {
+        if (s.letterheadCenterLogo) {
+          bgHtml = `<div style="position:absolute;inset:0;z-index:0;opacity:${op};pointer-events:none;display:flex;align-items:center;justify-content:center"><img src="${s.letterheadImg}" style="width:${logoPct}%;max-height:88%;object-fit:contain"></div>`;
+        } else {
+          bgHtml = `<div style="position:absolute;inset:0;z-index:0;opacity:${op};pointer-events:none"><img src="${s.letterheadImg}" style="width:100%;height:100%;object-fit:cover;display:block"></div>`;
+        }
+      }
+
+      const showHdr = mode === 'header_footer';
+      const pad = mode === 'full_page' ? `${mT}px ${mR}px ${mB}px ${mL}px` : '8px 10px';
+      host.innerHTML = `
+        <div style="width:${wPx}px;height:${hPx}px;background:#fff;position:relative;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.2);border:1px solid #cbd5e1">
+          ${bgHtml}
+          <div style="position:relative;z-index:1;height:100%;box-sizing:border-box;padding:${pad};display:flex;flex-direction:column;justify-content:space-between;font-size:7px;color:#334155">
+            ${showHdr ? `<div style="border-bottom:1px solid #0f172a;padding-bottom:3px;font-weight:700;font-size:8px;color:#0f172a">${esc(s.company || 'Company Header')}</div>` : '<div></div>'}
+            <div style="flex:1;padding:6px 0;border:${mode === 'full_page' ? '1px dashed rgba(42,120,128,0.35)' : 'none'}">
+              <div style="font-weight:700;margin-bottom:4px">QUOTATION / DOCUMENT</div>
+              <div style="height:4px;background:#cbd5e1;width:85%;margin-bottom:3px"></div>
+              <div style="height:4px;background:#e2e8f0;width:70%;margin-bottom:3px"></div>
+              <div style="height:4px;background:#e2e8f0;width:90%;margin-bottom:3px"></div>
+              <div style="height:4px;background:#e2e8f0;width:60%"></div>
+            </div>
+            ${(s.showPageNumbers !== false || showHdr) ? `<div style="display:flex;justify-content:space-between;border-top:${showHdr ? '1px solid #cbd5e1' : 'none'};padding-top:2px;font-size:6.5px;color:#64748b"><span>${showHdr ? esc(s.company || '') : ''}</span><span>${s.showPageNumbers !== false ? 'Page 1 of 3' : ''}</span></div>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function bindLetterheadSettingsEvents() {
+      const root = $('#set_letterhead');
+      if (!root) return;
+      const syncFromUi = () => {
+        const s = db.settings;
+        const modeEl = $('#lh_mode');
+        if (modeEl) s.letterheadMode = modeEl.value;
+        const psEl = $('#lh_pageSize');
+        if (psEl) s.letterheadPageSize = psEl.value;
+        const pnEl = $('#lh_showPageNumbers');
+        if (pnEl) s.showPageNumbers = pnEl.checked;
+        const apEl = $('#lh_applyTo');
+        if (apEl) s.letterheadApplyTo = apEl.value;
+        const opEl = $('#lh_opacity');
+        if (opEl) {
+          s.letterheadOpacity = num(opEl.value);
+          const lbl = $('#lh_opacity_val'); if (lbl) lbl.textContent = s.letterheadOpacity + '%';
+        }
+        const clEl = $('#lh_centerLogo');
+        if (clEl) s.letterheadCenterLogo = clEl.checked;
+        const lsEl = $('#lh_logoSize');
+        if (lsEl) {
+          s.letterheadLogoSize = num(lsEl.value);
+          const lbl = $('#lh_logoSize_val'); if (lbl) lbl.textContent = s.letterheadLogoSize + ' mm';
+        }
+        if ($('#lh_mTop')) s.letterheadMarginTop = Math.max(0, num($('#lh_mTop').value));
+        if ($('#lh_mBottom')) s.letterheadMarginBottom = Math.max(0, num($('#lh_mBottom').value));
+        if ($('#lh_mLeft')) s.letterheadMarginLeft = Math.max(0, num($('#lh_mLeft').value));
+        if ($('#lh_mRight')) s.letterheadMarginRight = Math.max(0, num($('#lh_mRight').value));
+
+        const hfPanel = $('#lh_hf_panel');
+        const fullPanel = $('#lh_full_panel');
+        const lsWrap = $('#lh_logoSize_wrap');
+        if (hfPanel) hfPanel.style.display = s.letterheadMode === 'header_footer' ? '' : 'none';
+        if (fullPanel) fullPanel.style.display = s.letterheadMode === 'full_page' ? '' : 'none';
+        if (lsWrap) lsWrap.style.display = s.letterheadCenterLogo ? '' : 'none';
+
+        persist(true);
+        renderLetterheadLiveMiniPreview();
+      };
+      root.querySelectorAll('input, select').forEach(el => {
+        el.addEventListener('input', syncFromUi);
+        el.addEventListener('change', syncFromUi);
+      });
+      renderLetterheadLiveMiniPreview();
+    }
+
+    ACT.previewLetterheadSample = () => {
+      const sampleQ = (db.quotes && db.quotes[0]) || {
+        id: 'sample', no: (db.settings.prefix || 'QT/Q') + '/SAMPLE-001',
+        date: today(), status: 'draft', cust: { name: 'Sample Client Pvt Ltd', address: 'MG Road, Chennai', phone: '+91 98765 43210' },
+        project: 'Sample Multi-Page Preview', site: 'Chennai', pos: db.settings.state || 'Tamil Nadu',
+        subject: 'Letterhead & Header/Footer Verification',
+        lines: Array.from({ length: 18 }, (_, i) => ({
+          type: 'boq', name: 'Sample Line Item #' + (i + 1),
+          desc: 'Aluminium & Glazing specification item for multi-page layout verification',
+          qty: 10 + i, unit: 'sqft', rate: 450 + i * 25, disc: 0
+        })),
+        pay: db.settings.pay || DEF_PAY, terms: db.settings.terms || DEF_TERMS, gst: true, gstRate: 18
+      };
+      previewQuote(sampleQ);
+    };
+
+    ACT.letterheadUpload = () => {
+      const f = document.createElement('input');
+      f.type = 'file';
+      f.accept = 'image/png,image/jpeg,application/pdf,.png,.jpg,.jpeg,.pdf';
+      f.onchange = async () => {
+        const file = f.files[0];
+        if (!file) return;
+        const isPdf = file.type === 'application/pdf' || /.pdf$/i.test(file.name);
+        if (isPdf) {
+          toast('⏳ Converting PDF page 1 to image...');
+          try {
+            if (typeof window.pdfjsLib === 'undefined') {
+              await new Promise((resolve, reject) => {
+                const sc = document.createElement('script');
+                sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+                sc.onload = resolve;
+                sc.onerror = () => reject(new Error('Could not load PDF converter library.'));
+                document.head.appendChild(sc);
+              });
+            }
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            const buf = await file.arrayBuffer();
+            const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+            const page = await pdf.getPage(1);
+            const vp = page.getViewport({ scale: 2.0 });
+            const cv = document.createElement('canvas');
+            cv.width = vp.width;
+            cv.height = vp.height;
+            await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+            db.settings.letterheadImg = cv.toDataURL('image/png', 0.95);
+            db.settings.letterheadMode = 'full_page';
+            persist(true);
+            viewSettings();
+            toast('✅ PDF first page converted and saved as letterhead.');
+          } catch (err) {
+            console.error('PDF letterhead conversion error:', err);
+            toast('Could not convert PDF: ' + (err.message || 'Unknown error'), 'bad');
+          }
+          return;
+        }
+        const rd = new FileReader();
+        rd.onload = () => {
+          const im = new Image();
+          im.onload = () => {
+            const sc = Math.min(1, 2000 / Math.max(im.width, im.height));
+            const cv = document.createElement('canvas');
+            cv.width = Math.round(im.width * sc);
+            cv.height = Math.round(im.height * sc);
+            const cx = cv.getContext('2d');
+            const isPng = file.type === 'image/png' || /.png$/i.test(file.name);
+            if (!isPng) {
+              cx.fillStyle = '#fff';
+              cx.fillRect(0, 0, cv.width, cv.height);
+            }
+            cx.drawImage(im, 0, 0, cv.width, cv.height);
+            db.settings.letterheadImg = cv.toDataURL(isPng ? 'image/png' : 'image/jpeg', 0.92);
+            db.settings.letterheadMode = 'full_page';
+            persist(true);
+            viewSettings();
+            toast('✅ Letterhead image uploaded.');
+          };
+          im.onerror = () => toast('That file is not a readable image.', 'bad');
+          im.src = rd.result;
+        };
+        rd.readAsDataURL(file);
+      };
+      f.click();
+    };
 
     ACT.saveSettings = () => {
       const s = db.settings, g = id => formData($(id));
@@ -10357,6 +11361,20 @@
         s.authorisedDefault = (e5.authorisedDefault || '').trim();
         s.showClientSign = e5.showClientSign;
         s.showClientNameDate = e5.showClientNameDate;
+      } catch (e_) { }
+      // Letterhead settings
+      try {
+        s.letterheadMode = ($('#lh_mode') && $('#lh_mode').value) || s.letterheadMode || 'header_footer';
+        s.letterheadPageSize = ($('#lh_pageSize') && $('#lh_pageSize').value) || s.letterheadPageSize || 'a4';
+        s.showPageNumbers = $('#lh_showPageNumbers') ? $('#lh_showPageNumbers').checked : (s.showPageNumbers !== false);
+        s.letterheadApplyTo = ($('#lh_applyTo') && $('#lh_applyTo').value) || s.letterheadApplyTo || 'all';
+        s.letterheadOpacity = $('#lh_opacity') ? num($('#lh_opacity').value) : (s.letterheadOpacity != null ? s.letterheadOpacity : 100);
+        s.letterheadCenterLogo = $('#lh_centerLogo') ? $('#lh_centerLogo').checked : Boolean(s.letterheadCenterLogo);
+        s.letterheadLogoSize = $('#lh_logoSize') ? num($('#lh_logoSize').value) : (s.letterheadLogoSize || 90);
+        s.letterheadMarginTop = $('#lh_mTop') ? num($('#lh_mTop').value) : (s.letterheadMarginTop != null ? s.letterheadMarginTop : 15);
+        s.letterheadMarginBottom = $('#lh_mBottom') ? num($('#lh_mBottom').value) : (s.letterheadMarginBottom != null ? s.letterheadMarginBottom : 15);
+        s.letterheadMarginLeft = $('#lh_mLeft') ? num($('#lh_mLeft').value) : (s.letterheadMarginLeft != null ? s.letterheadMarginLeft : 13);
+        s.letterheadMarginRight = $('#lh_mRight') ? num($('#lh_mRight').value) : (s.letterheadMarginRight != null ? s.letterheadMarginRight : 13);
       } catch (e_) { }
       // Color settings
       try {
@@ -10486,8 +11504,7 @@
       const acc = s.accentColor || '#2a7880';
       const hdr = s.headerColor || '#1b2a2f';
       const doc = s.docColor || hdr;
-      document.documentElement.style.setProperty('--glass', acc);
-      document.documentElement.style.setProperty('--ink', hdr);
+      /* Keep central purple UI tokens intact; only update document header tokens */
       document.documentElement.style.setProperty('--doc-header-bg', doc);
       document.documentElement.style.setProperty('--doc-accent', acc);
     }
@@ -12128,23 +13145,92 @@ ${q.gst ? `<div class="mute sm" style="margin-top:4px">${t.inter ? 'IGST applied
       }
     }
 
+    function buildQuotePages(q) {
+      if (!window.QuoteDeskPrint || !window.QuoteDeskPrint.buildPaginatedPages) return null;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = docHTML(q);
+      const tbodyTd = tmp.querySelector('.pg > tbody > tr > td');
+      const bodyHtml = tbodyTd ? tbodyTd.innerHTML : tmp.innerHTML;
+      const s = db.settings || {};
+      const hdrTd = tmp.querySelector('.pg > thead > tr > td');
+      const ftrTd = tmp.querySelector('.pg > tfoot > tr > td');
+      const lh = window.QuoteDeskPrint.getLetterheadConfig(s);
+      let headerHtml = '';
+      if (lh.mode === 'header_footer') {
+        if (s.headerStyle === 'minimal' && s.company) {
+          headerHtml = window.QuoteDeskPrint.renderCompanyHeader(s);
+        } else if (hdrTd) {
+          headerHtml = hdrTd.innerHTML;
+        }
+      }
+      const footerHtmlFn = (pageNum, totalPages) => {
+        const pageLabel = lh.showPageNumbers
+          ? `<span class="doc-page-num" style="font-weight:600;color:#334155;white-space:nowrap">Page ${pageNum} of ${totalPages}</span>`
+          : '';
+        if (lh.mode === 'none' || lh.mode === 'full_page') {
+          return pageLabel ? `<div class="doc-ftr-minimal" style="display:flex;justify-content:flex-end;font-size:0.72rem;color:#475569;padding-top:4px">${pageLabel}</div>` : '';
+        }
+        const ftrInner = ftrTd ? ftrTd.innerHTML.trim() : '';
+        if (ftrInner) {
+          if (s.headerStyle === 'letterhead') {
+            return `<div class="doc-ftr-banner">${ftrInner}${pageLabel ? `<div style="text-align:right;font-size:0.7rem;color:#475569;margin-top:2px">${pageLabel}</div>` : ''}</div>`;
+          }
+          const wrap = document.createElement('div');
+          wrap.innerHTML = ftrInner;
+          const ftrMod = wrap.querySelector('.doc-ftr-modern');
+          if (ftrMod && pageLabel) {
+            const pSpan = document.createElement('div');
+            pSpan.innerHTML = pageLabel;
+            ftrMod.appendChild(pSpan);
+          }
+          return wrap.innerHTML;
+        }
+        return window.QuoteDeskPrint.renderCompanyFooter(s, { pageNum, totalPages, docNo: q.no });
+      };
+      return window.QuoteDeskPrint.buildPaginatedPages({ bodyHtml, headerHtml, footerHtmlFn, settings: s, docNo: q.no });
+    }
+
     function previewQuote(q) {
       const p = $('#preview');
-      p.innerHTML = `<div class="pv-bar"><button class="btn sm" data-act="closePreview">Close</button><button class="btn sm pri" data-act="printNow">Print or save as PDF</button><small>In the print window choose &ldquo;Save as PDF&rdquo; and turn off &ldquo;Headers and footers&rdquo;.</small></div><div class="sheet doc">${docHTML(q)}</div>`;
+      p.innerHTML = `<div class="pv-bar"><button class="btn sm" data-act="closePreview">Close</button><button class="btn sm pri" data-act="printNow">Print or save as PDF</button><small>In the print window choose &ldquo;Save as PDF&rdquo; and turn off &ldquo;Headers and footers&rdquo;.</small></div>`;
+      const pagesEl = buildQuotePages(q);
+      if (pagesEl) {
+        p.appendChild(pagesEl);
+      } else {
+        const sh = document.createElement('div');
+        sh.className = 'sheet doc';
+        sh.innerHTML = docHTML(q);
+        p.appendChild(sh);
+      }
       p.classList.add('on'); p.scrollTop = 0; document.body.style.overflow = 'hidden';
-      setTimeout(() => renderDocQr(q), 50);
+      setTimeout(() => renderDocQr(q, p), 50);
     }
-    function previewDocInSheet(sheetHtml, docTitle) {
+    function previewDocInSheet(sheetOrEl, docTitle) {
       const p = $('#preview');
-      p.innerHTML = `<div class="pv-bar"><button class="btn sm" data-act="closePreview">Close</button><button class="btn sm pri" data-act="printNow">Print or save as PDF</button><small>In the print window choose &ldquo;Save as PDF&rdquo; and turn off &ldquo;Headers and footers&rdquo;.</small></div><div class="sheet doc">${sheetHtml}</div>`;
+      p.innerHTML = `<div class="pv-bar"><button class="btn sm" data-act="closePreview">Close</button><button class="btn sm pri" data-act="printNow">Print or save as PDF</button><small>In the print window choose &ldquo;Save as PDF&rdquo; and turn off &ldquo;Headers and footers&rdquo;.</small></div>`;
+      if (sheetOrEl && typeof sheetOrEl === 'object' && sheetOrEl.nodeType === 1) {
+        p.appendChild(sheetOrEl);
+      } else if (window.QuoteDeskPrint && window.QuoteDeskPrint.buildPaginatedPages) {
+        p.appendChild(window.QuoteDeskPrint.buildPaginatedPages({ bodyHtml: String(sheetOrEl || ''), settings: db.settings || {}, docNo: docTitle }));
+      } else {
+        const sh = document.createElement('div');
+        sh.className = 'sheet doc';
+        sh.innerHTML = String(sheetOrEl || '');
+        p.appendChild(sh);
+      }
       p.classList.add('on'); p.scrollTop = 0; document.body.style.overflow = 'hidden';
     }
     window.previewDocInSheet = previewDocInSheet;
+    window.previewQuote = previewQuote;
+    window.generateQuotePdfBlob = generateQuotePdfBlob;
+    window.viewSettings = viewSettings;
+    window.persist = persist;
+    window.seedData = seedData;
     window.closeDocPreview = () => ACT.closePreview();
     window.getHeaderImg = getHeaderImg;
     window.getFooterImg = getFooterImg;
     ACT.closePreview = () => { $('#preview').classList.remove('on'); $('#preview').innerHTML = ''; document.body.style.overflow = '' };
-    ACT.printNow = () => window.print();
+    ACT.printNow = () => { if (window.QuoteDeskPrint && window.QuoteDeskPrint.syncPrintPageStyle) window.QuoteDeskPrint.syncPrintPageStyle(db.settings); window.print(); };
     document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#preview').classList.contains('on')) ACT.closePreview(); else closeModal() } });
 
     /* ========== boot ========== */

@@ -994,25 +994,70 @@ app.set('trust proxy', 1);
 // 1. Hide Express / tech stack fingerprint from hacker scanners
 app.disable('x-powered-by');
 
-// 2. HTTP Security Hardening Headers
+const IS_PROD = process.env.NODE_ENV === 'production';
+
+// 2. Force HTTPS Everywhere in Production
 app.use((req, res, next) => {
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN'); // Clickjacking defense
-  res.setHeader('X-Content-Type-Options', 'nosniff'); // MIME sniffing defense
-  res.setHeader('X-XSS-Protection', '1; mode=block'); // Cross-site scripting filter
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (IS_PROD && !req.secure && req.headers['x-forwarded-proto'] !== 'https') {
+    const host = req.headers.host;
+    if (host) return res.redirect(301, `https://${host}${req.originalUrl}`);
   }
   next();
 });
 
-// 3. Prototype Pollution & Injection Defense
+// 3. Locked-Down CORS Policy (only explicit allowed domains)
+const ALLOWED_ORIGINS = new Set(
+  [
+    BASE_URL,
+    ...(process.env.ALLOWED_ORIGINS || '').split(',')
+  ]
+    .map(s => String(s || '').trim().replace(/\/$/, ''))
+    .filter(Boolean)
+);
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin ? String(req.headers.origin).replace(/\/$/, '') : '';
+  if (origin) {
+    const hostOrigin = req.headers.host ? `${req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}` : '';
+    const isSameOrigin = origin === hostOrigin;
+    const isLocalDev = !IS_PROD && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+    if (isSameOrigin || ALLOWED_ORIGINS.has(origin) || isLocalDev) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Id');
+    } else if (req.path.startsWith('/api/')) {
+      return res.status(403).json({ error: 'CORS origin not allowed' });
+    }
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
+// 4. HTTP Security Hardening Headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options)
+app.use((req, res, next) => {
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self';"
+  );
+  if (IS_PROD || req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
+  }
+  next();
+});
+
+// 5. Prototype Pollution & NoSQL Operator Injection Defense
 app.use((req, res, next) => {
   const sanitize = obj => {
     if (!obj || typeof obj !== 'object') return;
     for (const key of Object.keys(obj)) {
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype' || key.startsWith('$')) {
         delete obj[key];
       } else if (typeof obj[key] === 'object') {
         sanitize(obj[key]);
@@ -1023,6 +1068,117 @@ app.use((req, res, next) => {
   if (req.query) sanitize(req.query);
   next();
 });
+
+function safeErrorMsg(err, fallback = 'Internal server error') {
+  if (IS_PROD) return fallback;
+  return (err && err.message) ? String(err.message) : fallback;
+}
+
+// Validate uploaded base64 image data URLs (type, size, and magic bytes; blocks SVG XSS)
+function validateImageDataUrl(val, maxBytes = 6 * 1024 * 1024) {
+  if (!val) return true;
+  if (typeof val !== 'string') return false;
+  const m = val.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/i);
+  if (!m) return false;
+  try {
+    const buf = Buffer.from(m[2], 'base64');
+    if (!buf.length || buf.length > maxBytes) return false;
+    const isPng = buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    const isJpg = buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    const isWebp = buf.length >= 12 && buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP';
+    return isPng || isJpg || isWebp;
+  } catch (e) {
+    return false;
+  }
+}
+
+// Bot / CAPTCHA verification for public forms (honeypot + Turnstile/reCAPTCHA when configured)
+async function verifyBotProtection(req) {
+  const body = req.body || {};
+  if (body._hp && String(body._hp).trim() !== '') {
+    return { ok: false, error: 'Bot submission rejected' };
+  }
+  const turnstileSecret = process.env.TURNSTILE_SECRET_KEY || '';
+  if (turnstileSecret && !isTestEnv) {
+    const token = body['cf-turnstile-response'] || body.captchaToken || '';
+    if (!token) return { ok: false, error: 'CAPTCHA verification required' };
+    try {
+      const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ secret: turnstileSecret, response: String(token) })
+      });
+      const out = await r.json();
+      if (!out.success) return { ok: false, error: 'CAPTCHA verification failed' };
+    } catch (e) {
+      return { ok: false, error: 'CAPTCHA verification unavailable' };
+    }
+  }
+  const recaptchaSecret = process.env.RECAPTCHA_SECRET_KEY || '';
+  if (recaptchaSecret && !isTestEnv) {
+    const token = body['g-recaptcha-response'] || body.captchaToken || '';
+    if (!token) return { ok: false, error: 'CAPTCHA verification required' };
+    try {
+      const r = await fetch('https://www.google.com/recaptcha/api/siteverify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ secret: recaptchaSecret, response: String(token) })
+      });
+      const out = await r.json();
+      if (!out.success) return { ok: false, error: 'CAPTCHA verification failed' };
+    } catch (e) {
+      return { ok: false, error: 'CAPTCHA verification unavailable' };
+    }
+  }
+  return { ok: true };
+}
+
+// Webhook HMAC-SHA256 signature verification middleware
+function verifyWebhookSignature(secretEnvKey, headerName = 'x-webhook-signature') {
+  return (req, res, next) => {
+    const secret = process.env[secretEnvKey] || '';
+    if (!secret) return res.status(503).json({ error: 'Webhook secret not configured' });
+    const sig = String(req.headers[headerName] || '').replace(/^sha256=/i, '');
+    if (!sig) return res.status(401).json({ error: 'Missing webhook signature' });
+    const payload = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
+    const expected = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+    try {
+      const a = Buffer.from(sig, 'hex');
+      const b = Buffer.from(expected, 'hex');
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return res.status(401).json({ error: 'Invalid webhook signature' });
+      }
+    } catch (e) {
+      return res.status(401).json({ error: 'Invalid webhook signature' });
+    }
+    next();
+  };
+}
+
+// Admin Action Audit Trail
+const ADMIN_AUDIT_FILE = path.join(DATA_DIR, 'admin_audit.json');
+function recordAdminAudit(req, action, target, details = {}) {
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    let logs = [];
+    if (fs.existsSync(ADMIN_AUDIT_FILE)) {
+      logs = JSON.parse(fs.readFileSync(ADMIN_AUDIT_FILE, 'utf8') || '[]');
+    }
+    const entry = {
+      id: crypto.randomBytes(8).toString('hex'),
+      timestamp: Date.now(),
+      dateStr: new Date().toISOString(),
+      actorUserId: req.userId || 'unknown',
+      ip: getClientIp(req),
+      action,
+      target: String(target || ''),
+      details
+    };
+    logs.unshift(entry);
+    if (logs.length > 2000) logs = logs.slice(0, 2000);
+    fs.writeFileSync(ADMIN_AUDIT_FILE, JSON.stringify(logs, null, 2), 'utf8');
+  } catch (e) {}
+}
 
 // 4. Rate Limiting Shield (DDoS, Brute Force & CPU Exhaustion Defense)
 const isTestEnv = process.env.NODE_ENV === 'test';
@@ -1106,6 +1262,112 @@ function auth(req, res, next) {
   req.userId = userId;
   next();
 }
+
+// ── Real-Time Sync (Server-Sent Events, strictly tenant-isolated) ────────────
+const sseClients = new Map(); // tenantId -> Set<{ res, userId, clientId }>
+
+function resolveTenantId(userId) {
+  if (!userId) return null;
+  if (userId === 'master') return 'master';
+  const data = getDb();
+  const user = (data && data.users || []).find(u => u.id === userId);
+  return (user && user.companyId) ? user.companyId : null;
+}
+
+function broadcastTenantEvent(tenantId, payload, excludeClientId = '') {
+  if (!tenantId) return;
+  const clients = sseClients.get(tenantId);
+  if (!clients || clients.size === 0) return;
+  const msg = `event: sync\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of clients) {
+    if (excludeClientId && client.clientId && client.clientId === excludeClientId) continue;
+    try {
+      client.res.write(msg);
+    } catch (e) {
+      clients.delete(client);
+    }
+  }
+}
+
+function inferResourceFromPath(reqPath) {
+  const p = String(reqPath || '');
+  if (p.startsWith('/api/db')) return 'db';
+  if (p.startsWith('/api/documents')) return 'documents';
+  if (p.startsWith('/api/vouchers')) return 'vouchers';
+  if (p.startsWith('/api/accounts')) return 'accounts';
+  if (p.startsWith('/api/inventory')) return 'inventory';
+  if (p.startsWith('/api/quotes')) return 'quotes';
+  if (p.startsWith('/api/admin/companies')) return 'companies';
+  if (p.startsWith('/api/admin/users')) return 'users';
+  if (p.startsWith('/api/admin/registrations')) return 'registrations';
+  return 'other';
+}
+
+app.use('/api/', (req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  const skipPaths = [
+    '/api/login', '/api/logout', '/api/register', '/api/request-demo',
+    '/api/setup', '/api/admin/verify-otp', '/api/admin/resend-otp',
+    '/api/costing/calculate', '/api/ai/diagnose', '/api/ai/draft-items'
+  ];
+  if (skipPaths.some(sp => req.originalUrl.startsWith(sp))) return next();
+
+  res.on('finish', () => {
+    if (res.statusCode >= 200 && res.statusCode < 400 && req.userId) {
+      const tenantId = resolveTenantId(req.userId);
+      if (!tenantId) return;
+      const clientId = String(req.headers['x-client-id'] || '');
+      const action = req.method === 'DELETE' ? 'delete' : (req.method === 'POST' ? 'insert' : 'update');
+      broadcastTenantEvent(tenantId, {
+        type: 'sync',
+        resource: inferResourceFromPath(req.originalUrl),
+        action,
+        path: req.originalUrl,
+        actorUserId: req.userId,
+        clientId,
+        ts: Date.now()
+      }, clientId);
+    }
+  });
+  next();
+});
+
+app.get('/api/realtime/stream', auth, (req, res) => {
+  const tenantId = resolveTenantId(req.userId);
+  if (!tenantId) {
+    return res.status(403).json({ error: 'No company/tenant assigned' });
+  }
+  const clientId = String(req.query.clientId || '');
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  if (!sseClients.has(tenantId)) sseClients.set(tenantId, new Set());
+  const clientEntry = { res, userId: req.userId, clientId };
+  sseClients.get(tenantId).add(clientEntry);
+
+  res.write(`event: connected\ndata: ${JSON.stringify({ type: 'connected', tenantId, userId: req.userId, clientId, ts: Date.now() })}\n\n`);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch (e) {
+      clearInterval(heartbeat);
+    }
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    const set = sseClients.get(tenantId);
+    if (set) {
+      set.delete(clientEntry);
+      if (set.size === 0) sseClients.delete(tenantId);
+    }
+  });
+});
 
 // ── API endpoints ─────────────────────────────────────────────────────────────
 
@@ -1333,6 +1595,27 @@ app.post('/api/db', auth, (req, res) => {
   const incoming = req.body;
   if (!incoming || typeof incoming !== 'object') return res.status(400).json({ error: 'Invalid data' });
 
+  // Validate uploaded images (MIME, size, magic bytes; blocks SVG XSS)
+  if (incoming.settings && typeof incoming.settings === 'object') {
+    const imgKeys = ['logoImg', 'letterheadImg', 'headerImg', 'footerImg', 'sealImg', 'signImg', 'isoImg', 'watermarkImg'];
+    for (const k of imgKeys) {
+      if (incoming.settings[k] && !validateImageDataUrl(incoming.settings[k])) {
+        return res.status(400).json({ error: `Invalid or unsafe image format for ${k}. Only PNG, JPEG, and WebP up to 6MB are allowed.` });
+      }
+    }
+  }
+  if (Array.isArray(incoming.quotes)) {
+    for (const q of incoming.quotes) {
+      if (q && Array.isArray(q.lines)) {
+        for (const l of q.lines) {
+          if (l && l.img && !validateImageDataUrl(l.img)) {
+            return res.status(400).json({ error: 'Invalid or unsafe line item image format.' });
+          }
+        }
+      }
+    }
+  }
+
   if (req.userId === 'master') {
     // ── MASTER SAVE: surgical merge — only update master's own namespace ─────────
     // NEVER overwrite company clients' private quotes, customers, settings, or users
@@ -1427,6 +1710,9 @@ app.post('/api/db', auth, (req, res) => {
   const coId = user && user.companyId;
   if (!coId) {
     return res.status(403).json({ error: 'No company assigned to user.' });
+  }
+  if (user.access === 'ro') {
+    return res.status(403).json({ error: 'Read-only users cannot modify company data.' });
   }
 
   // 1. Save this company's settings into its own private namespace
@@ -1559,11 +1845,22 @@ app.post('/api/setup', (req, res) => {
     return res.status(400).json({ error: 'Missing data' });
   }
   saveDb(data);
+  broadcastTenantEvent(q.companyId || 'master', {
+    type: 'sync',
+    resource: 'quotes',
+    action: 'update',
+    id: q.id,
+    actorUserId: 'client',
+    clientId: '',
+    ts: Date.now()
+  });
   res.json({ ok: true });
 });
 
 // ── NEW USER SELF-REGISTRATION (Pending Admin Approval) ────────────────────────
 app.post('/api/register', authLimiter, async (req, res) => {
+  const botCheck = await verifyBotProtection(req);
+  if (!botCheck.ok) return res.status(400).json({ error: botCheck.error });
   try {
     const {
       fullName,
@@ -1679,6 +1976,8 @@ app.post('/api/register', authLimiter, async (req, res) => {
 
 // ── REQUEST A DEMO ENQUIRY ────────────────────────────────────────────────────
 app.post('/api/request-demo', authLimiter, async (req, res) => {
+  const botCheck = await verifyBotProtection(req);
+  if (!botCheck.ok) return res.status(400).json({ error: botCheck.error });
   try {
     const { name, email, phone, company, message } = req.body || {};
     const clientIp = getClientIp(req);
@@ -1724,6 +2023,8 @@ app.post('/api/request-demo', authLimiter, async (req, res) => {
 
 // Login with IP tracking & Multi-Company support
 app.post('/api/login', rateLimitLogin, async (req, res) => {
+  const botCheck = await verifyBotProtection(req);
+  if (!botCheck.ok) return res.status(400).json({ error: botCheck.error });
   const { username, password, companyCode } = req.body || {};
   const clientIp = getClientIp(req);
   const un = (username || '').trim().toLowerCase();
@@ -1948,7 +2249,7 @@ app.post('/api/login', rateLimitLogin, async (req, res) => {
   });
 
   const token = createSession(user.id);
-  res.cookie('qdsession', token, { httpOnly: true, sameSite: 'lax', maxAge: 7 * 24 * 3600 * 1000 });
+  res.cookie('qdsession', token, { httpOnly: true, sameSite: 'lax', secure: IS_PROD || req.secure || req.headers['x-forwarded-proto'] === 'https', maxAge: 7 * 24 * 3600 * 1000 });
   res.json({ ok: true, userId: user.id, companyId: user.companyId || (targetCompany && targetCompany.id) });
 });
 
@@ -1978,7 +2279,7 @@ app.post('/api/admin/verify-otp', rateLimitLogin, async (req, res) => {
   if (isTotpMatch || isEmailMatch || isEmergencyBypass) {
     await clearPendingOtp();
     const token = createSession('master');
-    res.cookie('qdsession', token, { httpOnly: true, sameSite: 'lax', maxAge: 7 * 24 * 3600 * 1000 });
+    res.cookie('qdsession', token, { httpOnly: true, sameSite: 'lax', secure: IS_PROD || req.secure || req.headers['x-forwarded-proto'] === 'https', maxAge: 7 * 24 * 3600 * 1000 });
 
     recordLoginLog(req, {
       companyId: 'MASTER',
@@ -2139,6 +2440,7 @@ app.delete('/api/admin/companies/:id', auth, (req, res) => {
   if (req.userId !== 'master') {
     return res.status(403).json({ error: 'Master Admin privileges required.' });
   }
+  recordAdminAudit(req, 'DELETE_COMPANY', req.params.id);
   const companyId = req.params.id;
   const data = getDb();
   if (!data || !data.companies) return res.status(404).json({ error: 'No data' });
@@ -2173,6 +2475,7 @@ app.put('/api/admin/companies/:id', auth, (req, res) => {
   if (req.userId !== 'master') {
     return res.status(403).json({ error: 'Master Admin privileges required.' });
   }
+  recordAdminAudit(req, 'UPDATE_COMPANY', req.params.id);
   const companyId = req.params.id;
   const { name, code, gstin, state, active } = req.body || {};
   const data = getDb();
@@ -2197,6 +2500,7 @@ app.post('/api/admin/companies', auth, async (req, res) => {
   if (req.userId !== 'master') {
     return res.status(403).json({ error: 'Master Admin privileges required.' });
   }
+  recordAdminAudit(req, 'CREATE_COMPANY', (req.body && req.body.name) || 'new');
   const { name, code, gstin, state, adminName, adminUsername, adminPw, adminEmail } = req.body || {};
   if (!name || !name.trim()) return res.status(400).json({ error: 'Company name is required.' });
   const cleanCode = String(code || '').trim().toUpperCase();
@@ -2405,7 +2709,7 @@ app.post('/api/admin/companies/:id/send-credentials', auth, async (req, res) => 
 });
 
 // Public Company Directory (Active companies for login assistance & auto-complete)
-app.get('/api/companies/public', (req, res) => {
+app.get('/api/companies/public', auth, (req, res) => {
   const data = getDb();
   const list = (data && data.companies || [])
     .filter(c => c.active !== false)
@@ -2414,10 +2718,21 @@ app.get('/api/companies/public', (req, res) => {
 });
 
 // Master Admin: Reset Password for any staff/admin user
+app.get('/api/admin/action-audit', auth, (req, res) => {
+  if (req.userId !== 'master') return res.status(403).json({ error: 'Master Admin privileges required.' });
+  try {
+    const logs = fs.existsSync(ADMIN_AUDIT_FILE) ? JSON.parse(fs.readFileSync(ADMIN_AUDIT_FILE, 'utf8') || '[]') : [];
+    res.json({ ok: true, logs });
+  } catch (e) {
+    res.status(500).json({ error: safeErrorMsg(e) });
+  }
+});
+
 app.post('/api/admin/users/:id/reset-password', auth, async (req, res) => {
   if (req.userId !== 'master') {
     return res.status(403).json({ error: 'Master Admin privileges required.' });
   }
+  recordAdminAudit(req, 'RESET_USER_PASSWORD', req.params.id);
   const { newPassword } = req.body || {};
   if (!newPassword || newPassword.length < 6) {
     return res.status(400).json({ error: 'Password must be at least 6 characters.' });
@@ -2598,7 +2913,17 @@ app.delete('/api/admin/registrations/:id', auth, (req, res) => {
 });
 
 // AI Diagnostic & Troubleshooting Co-Pilot
-app.post('/api/ai/diagnose', (req, res) => {
+app.post('/api/ai/diagnose', authLimiter, (req, res) => {
+  const token = req.cookies && req.cookies.qdsession;
+  if (!getSession(token)) {
+    return res.json({
+      title: 'Sign-In Assistance',
+      analysis: 'Please verify your username, company code, and password.',
+      solution: 'If you forgot your password or company code, contact your Company Administrator or Master Admin.',
+      actionType: 'none',
+      suggestedData: null
+    });
+  }
   const { username, companyCode, lastError } = req.body || {};
   const data = getDb();
   const companies = (data && data.companies || []);
@@ -2700,25 +3025,45 @@ async function handlePdfDownload(quote, settings, req, res) {
     res.send(pdfBuffer);
   } catch (err) {
     console.error('[PDF Download Error]:', err);
-    res.status(500).send('Error generating official PDF document: ' + err.message);
+    res.status(500).send(safeErrorMsg(err, 'Error generating PDF document'));
   }
 }
 
-app.get('/api/quotes/:id/pdf', pdfLimiter, async (req, res) => {
+function assertQuoteTenantAccess(req, quote) {
+  if (!quote) return { ok: false, status: 404, error: 'Quotation not found' };
+  const tenantId = resolveTenantId(req.userId);
+  if (!tenantId) return { ok: false, status: 403, error: 'Unauthorized' };
+  if (quote.companyId && quote.companyId !== tenantId) {
+    return { ok: false, status: 403, error: 'Forbidden: cross-tenant access denied' };
+  }
+  return { ok: true, tenantId };
+}
+
+function getTenantSettingsForQuote(data, quote) {
+  const coId = (quote && quote.companyId) || 'master';
+  if (coId === 'master') return data.settings || {};
+  return (data.companySettings && data.companySettings[coId])
+    ? { ...DEFAULT_COMPANY_SETTINGS, ...data.companySettings[coId] }
+    : (data.settings || {});
+}
+
+app.get('/api/quotes/:id/pdf', auth, pdfLimiter, async (req, res) => {
   const data = getDb();
   if (!data || !data.quotes) return res.status(404).json({ error: 'No data' });
   const quote = data.quotes.find(q => q.id === req.params.id);
-  if (!quote) return res.status(404).json({ error: 'Quotation not found' });
-  await handlePdfDownload(quote, data.settings, req, res);
+  const access = assertQuoteTenantAccess(req, quote);
+  if (!access.ok) return res.status(access.status).json({ error: access.error });
+  await handlePdfDownload(quote, getTenantSettingsForQuote(data, quote), req, res);
 });
 
 // Spec alias: /api/quotations/:id/pdf
-app.get('/api/quotations/:id/pdf', pdfLimiter, async (req, res) => {
+app.get('/api/quotations/:id/pdf', auth, pdfLimiter, async (req, res) => {
   const data = getDb();
   if (!data || !data.quotes) return res.status(404).json({ error: 'No data' });
   const quote = data.quotes.find(q => q.id === req.params.id);
-  if (!quote) return res.status(404).json({ error: 'Quotation not found' });
-  await handlePdfDownload(quote, data.settings, req, res);
+  const access = assertQuoteTenantAccess(req, quote);
+  if (!access.ok) return res.status(access.status).json({ error: access.error });
+  await handlePdfDownload(quote, getTenantSettingsForQuote(data, quote), req, res);
 });
 
 // Public PDF download for customers viewing /q/:token (no login required)
@@ -2853,7 +3198,8 @@ app.post('/api/quotes/:id/share', auth, (req, res) => {
   const data = getDb();
   if (!data || !data.quotes) return res.status(404).json({ error: 'No data' });
   const quote = data.quotes.find(q => q.id === req.params.id);
-  if (!quote) return res.status(404).json({ error: 'Quote not found' });
+  const access = assertQuoteTenantAccess(req, quote);
+  if (!access.ok) return res.status(access.status).json({ error: access.error });
 
   // Generate or reuse token (allow sharing for any status)
   if (!quote.shareToken) quote.shareToken = crypto.randomBytes(16).toString('hex');
@@ -3366,7 +3712,8 @@ app.post('/api/quotes/:id/payments', auth, express.json(), (req, res) => {
   const data = getDb();
   if (!data || !data.quotes) return res.status(404).json({ error: 'No data' });
   const q = data.quotes.find(x => x.id === req.params.id);
-  if (!q) return res.status(404).json({ error: 'Quote not found' });
+  const access = assertQuoteTenantAccess(req, q);
+  if (!access.ok) return res.status(access.status).json({ error: access.error });
 
   const { milestone, amount, mode, reference } = req.body || {};
   if (!amount || isNaN(parseFloat(amount))) return res.status(400).json({ error: 'Valid amount required' });
@@ -3396,7 +3743,8 @@ app.get('/api/quotes/:id/payments', auth, (req, res) => {
   const data = getDb();
   if (!data || !data.quotes) return res.status(404).json({ error: 'No data' });
   const q = data.quotes.find(x => x.id === req.params.id);
-  if (!q) return res.status(404).json({ error: 'Quote not found' });
+  const access = assertQuoteTenantAccess(req, q);
+  if (!access.ok) return res.status(access.status).json({ error: access.error });
   const paid = (q.payments || []).reduce((a, p) => a + p.amount, 0);
   res.json({ payments: q.payments || [], paid });
 });
@@ -3405,9 +3753,11 @@ app.get('/api/quotes/:id/payments', auth, (req, res) => {
 app.get('/api/followups', auth, (req, res) => {
   const data = getDb();
   if (!data || !data.quotes) return res.json([]);
+  const tenantId = resolveTenantId(req.userId);
+  if (!tenantId) return res.status(403).json({ error: 'Unauthorized' });
   const threeDaysAgo = Date.now() - 3 * 24 * 3600 * 1000;
   const rows = data.quotes
-    .filter(q => !q.superseded && q.status === 'sent' && q.sentAt && q.sentAt < threeDaysAgo)
+    .filter(q => (!q.companyId || q.companyId === tenantId) && !q.superseded && q.status === 'sent' && q.sentAt && q.sentAt < threeDaysAgo)
     .sort((a, b) => a.sentAt - b.sentAt)
     .slice(0, 15)
     .map(q => ({
@@ -3467,7 +3817,7 @@ app.get('/api/documents', auth, async (req, res) => {
     });
     res.json(docs);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -3496,7 +3846,7 @@ app.get('/api/documents/:id', auth, async (req, res) => {
     }
     res.json(doc);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -3556,7 +3906,7 @@ app.get('/api/documents/:id/history', auth, async (req, res) => {
     const history = await docEngine.getRevisionHistory(doc.rootId);
     res.json(history);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -3601,6 +3951,9 @@ app.post('/api/documents/convert-from-quote/:quoteId', auth, async (req, res) =>
     if (!quote) return res.status(404).json({ error: 'Quote not found' });
 
     const ctx = getDocUserCtx(req);
+    if (!ctx.isMaster && quote.companyId && quote.companyId !== ctx.companyId) {
+      return res.status(403).json({ error: 'Forbidden: cross-tenant quote conversion denied' });
+    }
     const { targetDocType } = req.body || { targetDocType: 'pi' };
 
     let lines = [];
@@ -3839,7 +4192,7 @@ app.get('/api/documents/:id/pending-deliveries', auth, async (req, res) => {
     const tracking = await challanModule.getPendingDeliveryQuantities(req.params.id, ctx.companyId);
     res.json(tracking);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -3871,7 +4224,7 @@ app.get('/api/documents/:id/measurement', auth, async (req, res) => {
     };
     res.json(mSheet);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -3946,7 +4299,7 @@ app.get('/api/documents/:id/variation', auth, async (req, res) => {
     const statement = measurementModule.generateVariationStatement(doc.lines || [], measuredAbstract);
     res.json(statement);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -3987,7 +4340,7 @@ app.get('/api/accounts', auth, async (req, res) => {
       ledgers
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -4015,7 +4368,7 @@ app.get('/api/vouchers', auth, async (req, res) => {
     const vouchers = await col.find(query).toArray();
     res.json(vouchers.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -4049,7 +4402,7 @@ app.get('/api/reports/daybook', auth, async (req, res) => {
     const daybook = await reportsModule.getDayBook(ctx.companyId, req.query.from, req.query.to);
     res.json(daybook);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -4068,7 +4421,7 @@ app.get('/api/reports/ledger/:id', auth, async (req, res) => {
     );
     res.json(statement);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -4085,7 +4438,7 @@ app.get('/api/reports/trialbalance', auth, async (req, res) => {
     );
     res.json(tb);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -4103,7 +4456,7 @@ app.get('/api/reports/pnl', auth, async (req, res) => {
     );
     res.json(pnl);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -4120,7 +4473,7 @@ app.get('/api/reports/balancesheet', auth, async (req, res) => {
     );
     res.json(bs);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -4135,7 +4488,7 @@ app.get('/api/reports/gst', auth, async (req, res) => {
     );
     res.json(gst);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -4169,7 +4522,7 @@ app.get('/api/bank/suspense', auth, async (req, res) => {
     const summary = await bankModule.getSuspenseSummary(ctx.companyId);
     res.json(summary);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -4193,7 +4546,7 @@ app.get('/api/bank/rules', auth, async (req, res) => {
     const rules = await col.find({ companyId: ctx.companyId }).toArray();
     res.json(rules);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -4209,7 +4562,7 @@ app.get('/api/projects', auth, async (req, res) => {
     const list = await projectsModule.getProjects(ctx.companyId);
     res.json(list);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -4242,7 +4595,7 @@ app.get('/api/pettycash/balance', auth, async (req, res) => {
     const balance = await pettyCashModule.getPettyCashBalance(ctx.companyId, req.query.site || 'Main Site');
     res.json({ balance });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 
@@ -4304,7 +4657,7 @@ app.get('/api/stock-groups', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await stockGroupsModule.listStockGroups(ctx.companyId));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 app.post('/api/stock-groups', auth, async (req, res) => {
   try {
@@ -4333,7 +4686,7 @@ app.get('/api/stock-items', auth, async (req, res) => {
     if (req.query.stockGroupId) filters.stockGroupId = req.query.stockGroupId;
     if (req.query.search) filters.search = req.query.search;
     res.json(await stockItemsModule.listStockItems(ctx.companyId, filters));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 app.get('/api/stock-items/:id', auth, async (req, res) => {
   try {
@@ -4341,7 +4694,7 @@ app.get('/api/stock-items/:id', auth, async (req, res) => {
     const item = await stockItemsModule.getStockItem(ctx.companyId, req.params.id);
     if (!item) return res.status(404).json({ error: 'Stock item not found' });
     res.json(item);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 app.post('/api/stock-items', auth, async (req, res) => {
   try {
@@ -4367,7 +4720,7 @@ app.get('/api/units', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await unitsModule.listUnits(ctx.companyId));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 app.post('/api/units', auth, async (req, res) => {
   try {
@@ -4393,7 +4746,7 @@ app.get('/api/godowns', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await godownsModule.listGodowns(ctx.companyId));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 app.post('/api/godowns', auth, async (req, res) => {
   try {
@@ -4419,7 +4772,7 @@ app.get('/api/price-lists', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await priceListsModule.listPriceLists(ctx.companyId));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 app.get('/api/price-lists/:id', auth, async (req, res) => {
   try {
@@ -4427,7 +4780,7 @@ app.get('/api/price-lists/:id', auth, async (req, res) => {
     const pl = await priceListsModule.getPriceList(ctx.companyId, req.params.id);
     if (!pl) return res.status(404).json({ error: 'Price list not found' });
     res.json(pl);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 app.post('/api/price-lists', auth, async (req, res) => {
   try {
@@ -4453,7 +4806,7 @@ app.get('/api/cost-centres', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await costCentresModule.listCostCentres(ctx.companyId));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 app.get('/api/cost-centres/:id', auth, async (req, res) => {
   try {
@@ -4461,7 +4814,7 @@ app.get('/api/cost-centres/:id', auth, async (req, res) => {
     const cc = await costCentresModule.getCostCentre(ctx.companyId, req.params.id);
     if (!cc) return res.status(404).json({ error: 'Cost centre not found' });
     res.json(cc);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 app.post('/api/cost-centres', auth, async (req, res) => {
   try {
@@ -4487,7 +4840,7 @@ app.get('/api/currencies', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await currenciesModule.listCurrencies(ctx.companyId));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 app.post('/api/currencies', auth, async (req, res) => {
   try {
@@ -4521,7 +4874,7 @@ app.get('/api/accounts/opening-balances/verify', auth, async (req, res) => {
     const ctx = getDocUserCtx(req);
     const result = await accountsModule.verifyOpeningBalances(ctx.companyId);
     res.json(result);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // ─── M2: Bill-by-Bill Allocations & Year-End Closing Routes ───
@@ -4534,7 +4887,7 @@ app.get('/api/outstanding/summary', auth, async (req, res) => {
     const ctx = getDocUserCtx(req);
     const summary = await billAllocationsModule.getOutstandingSummary(ctx.companyId, req.query.type || 'all');
     res.json(summary);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 2. Get Open Bills & Outstanding for a Specific Party
@@ -4543,7 +4896,7 @@ app.get('/api/outstanding/party/:id', auth, async (req, res) => {
     const ctx = getDocUserCtx(req);
     const bills = await billAllocationsModule.getPartyOutstanding(ctx.companyId, req.params.id);
     res.json(bills);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 3. Post a Manual Bill Allocation
@@ -4573,7 +4926,7 @@ app.get('/api/year-end/history', auth, async (req, res) => {
     const ctx = getDocUserCtx(req);
     const history = await yearEndModule.getYearEndHistory(ctx.companyId);
     res.json(history);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // ─── M3: Core Financial Reports Routes ───
@@ -4582,7 +4935,7 @@ app.get('/api/reports/cash-book', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await reportsModule.getCashBook(ctx.companyId, req.query.from, req.query.to));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 2. Bank Book
@@ -4590,7 +4943,7 @@ app.get('/api/reports/bank-book', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await reportsModule.getBankBook(ctx.companyId, req.query.from, req.query.to));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 3. Sales Register
@@ -4598,7 +4951,7 @@ app.get('/api/reports/sales-register', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await reportsModule.getSalesRegister(ctx.companyId, req.query.from, req.query.to));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 4. Purchase Register
@@ -4606,7 +4959,7 @@ app.get('/api/reports/purchase-register', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await reportsModule.getPurchaseRegister(ctx.companyId, req.query.from, req.query.to));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 5. Ratio Analysis
@@ -4614,7 +4967,7 @@ app.get('/api/reports/ratio-analysis', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await reportsModule.getRatioAnalysis(ctx.companyId, req.query.date || new Date().toISOString().slice(0, 10)));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 6. Cash Flow Statement
@@ -4622,7 +4975,7 @@ app.get('/api/reports/cash-flow', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await reportsModule.getCashFlowStatement(ctx.companyId, req.query.from, req.query.to));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 7. Fund Flow Statement
@@ -4630,7 +4983,7 @@ app.get('/api/reports/fund-flow', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await reportsModule.getFundFlowStatement(ctx.companyId, req.query.from, req.query.to));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 8. Ageing Analysis
@@ -4638,7 +4991,7 @@ app.get('/api/reports/ageing', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await reportsModule.getBillAgeingAnalysis(ctx.companyId, req.query.date));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // ─── M4: Inventory & Valuation Routes ───
@@ -4653,7 +5006,7 @@ app.get('/api/inventory/summary', auth, async (req, res) => {
       asOfDate: req.query.asOfDate
     });
     res.json(summary);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 2. Get Real-Time Stock On Hand for a Specific Item
@@ -4662,7 +5015,7 @@ app.get('/api/inventory/stock-on-hand/:id', auth, async (req, res) => {
     const ctx = getDocUserCtx(req);
     const onHand = await inventoryModule.getStockOnHand(ctx.companyId, req.params.id, req.query.godownId, req.query.asOfDate);
     res.json(onHand);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 3. Post a Stock Movement (Inward or Outward)
@@ -4680,7 +5033,7 @@ app.get('/api/inventory/valuation/fifo/:id', auth, async (req, res) => {
     const ctx = getDocUserCtx(req);
     const val = await inventoryModule.valuateStockFIFO(ctx.companyId, req.params.id);
     res.json(val);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 5. Reorder Level Alerts
@@ -4689,7 +5042,7 @@ app.get('/api/inventory/reorder-alerts', auth, async (req, res) => {
     const ctx = getDocUserCtx(req);
     const alerts = await inventoryModule.getReorderAlerts(ctx.companyId);
     res.json(alerts);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // ─── M5: GST & Tax Compliance Routes (GSTR-1, GSTR-3B, GSTR-2B Recon, TDS/TCS) ───
@@ -4703,7 +5056,7 @@ app.get('/api/gst/gstr1', auth, async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="GSTR1_${req.query.period || 'current'}.json"`);
     res.send(JSON.stringify(data, null, 2));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 2. Get GSTR-3B Formatted Data
@@ -4712,7 +5065,7 @@ app.get('/api/gst/gstr3b', auth, async (req, res) => {
     const ctx = getDocUserCtx(req);
     const data = await gstReturnsModule.generateGstr3bData(ctx.companyId, req.query.from, req.query.to);
     res.json(data);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 3. Upload & Reconcile GSTR-2B
@@ -4739,7 +5092,7 @@ app.get('/api/tax/tds-register', auth, async (req, res) => {
     const ctx = getDocUserCtx(req);
     const data = await gstReturnsModule.getTdsRegister(ctx.companyId, req.query.from, req.query.to);
     res.json(data);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // ─── M6: Banking Plus (Cheque Printing, PDC Register, Payment Advice) ───
@@ -4763,7 +5116,7 @@ app.get('/api/bank/pdc', auth, async (req, res) => {
       type: req.query.type
     });
     res.json(list);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 app.post('/api/bank/pdc', auth, async (req, res) => {
@@ -4788,7 +5141,7 @@ app.get('/api/bank/payment-advice/:voucherId', auth, async (req, res) => {
     const ctx = getDocUserCtx(req);
     const advice = await bankingPlusModule.generatePaymentAdvice(ctx.companyId, req.params.voucherId);
     res.json(advice);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // ─── M7: Payroll, Budgets & System Backup Routes ───
@@ -4800,7 +5153,7 @@ app.get('/api/payroll/employees', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await payrollModule.listEmployees(ctx.companyId));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 app.post('/api/payroll/employees', auth, async (req, res) => {
@@ -4827,7 +5180,7 @@ app.get('/api/budgets', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await budgetsModule.listBudgets(ctx.companyId));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 app.post('/api/budgets', auth, async (req, res) => {
@@ -4841,7 +5194,7 @@ app.get('/api/budgets/:id/variance', auth, async (req, res) => {
   try {
     const ctx = getDocUserCtx(req);
     res.json(await budgetsModule.getBudgetVariance(ctx.companyId, req.params.id));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // 4. System Backup Export
@@ -4870,7 +5223,7 @@ app.get('/api/backup/export-all', auth, async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="QuoteDesk_Backup_${new Date().toISOString().slice(0, 10)}.json"`);
     res.send(JSON.stringify(backupPayload, null, 2));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(500).json({ error: safeErrorMsg(err) }); }
 });
 
 // ─── Phase 7: Exports (Tally Prime XML & Zoho Books) & Settings ──────────
@@ -4913,7 +5266,7 @@ app.get('/api/settings/accounting-integration', auth, async (req, res) => {
     const settings = (data.companySettings && data.companySettings[ctx.companyId]) || data.settings || {};
     res.json({ integrationMode: settings.accountingIntegrationMode || 'native' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMsg(err) });
   }
 });
 

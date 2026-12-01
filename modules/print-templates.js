@@ -104,54 +104,440 @@
     return (window.db && window.db.settings) || {};
   }
 
+  function toNum(v, fallback) {
+    const n = parseFloat(v);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function getPageDimensions(s) {
+    const cfg = s || getSettings();
+    const size = cfg.letterheadPageSize === 'letter' ? 'letter' : 'a4';
+    return size === 'letter'
+      ? { size: 'letter', widthMm: 215.9, heightMm: 279.4 }
+      : { size: 'a4', widthMm: 210, heightMm: 297 };
+  }
+
+  function getLetterheadConfig(s) {
+    const cfg = s || getSettings();
+    const mode = ['none', 'header_footer', 'full_page'].includes(cfg.letterheadMode)
+      ? cfg.letterheadMode
+      : 'header_footer';
+    const isFull = mode === 'full_page';
+    return {
+      mode,
+      headerStyle: cfg.headerStyle || 'modern',
+      img: cfg.letterheadImg || '',
+      applyTo: cfg.letterheadApplyTo === 'first' ? 'first' : 'all',
+      opacity: Math.min(100, Math.max(10, toNum(cfg.letterheadOpacity, 100))) / 100,
+      centerLogo: Boolean(cfg.letterheadCenterLogo),
+      logoSizeMm: Math.min(180, Math.max(20, toNum(cfg.letterheadLogoSize, 90))),
+      showPageNumbers: cfg.showPageNumbers !== false,
+      margins: isFull
+        ? {
+            top: Math.max(0, Math.min(80, toNum(cfg.letterheadMarginTop, 15))),
+            right: Math.max(0, Math.min(60, toNum(cfg.letterheadMarginRight, 13))),
+            bottom: Math.max(0, Math.min(80, toNum(cfg.letterheadMarginBottom, 15))),
+            left: Math.max(0, Math.min(60, toNum(cfg.letterheadMarginLeft, 13)))
+          }
+        : { top: 10, right: 13, bottom: 10, left: 13 }
+    };
+  }
+
+  function syncPrintPageStyle(s) {
+    const dim = getPageDimensions(s);
+    let st = document.getElementById('qd-print-page-style');
+    if (!st) {
+      st = document.createElement('style');
+      st.id = 'qd-print-page-style';
+      document.head.appendChild(st);
+    }
+    st.textContent = `@media print { @page { size: ${dim.size === 'letter' ? 'letter' : 'A4'} portrait; margin: 0; } }`;
+  }
+
   /**
    * Render Standard Company Header HTML
    */
   function renderCompanyHeader(s) {
-    const hdrImg = (typeof window.getHeaderImg === 'function' ? window.getHeaderImg() : s.headerImg) || '';
-    if (s.headerStyle === 'letterhead' && hdrImg) {
-      return `<div style="text-align:center;margin-bottom:12px"><img class="hd-img" src="${hdrImg}" alt="${esc(s.company || 'Company')}" style="max-width:100%;max-height:130px;object-fit:contain"></div>`;
+    const cfg = s || getSettings();
+    const lh = getLetterheadConfig(cfg);
+    if (lh.mode === 'none' || lh.mode === 'full_page') {
+      return '';
     }
 
+    const hdrImg = (typeof window.getHeaderImg === 'function' ? window.getHeaderImg() : cfg.headerImg) || '';
+    if (cfg.headerStyle === 'letterhead' && hdrImg) {
+      return `<div style="text-align:center;margin-bottom:8px"><img class="hd-img" src="${hdrImg}" alt="${esc(cfg.company || 'Company')}" style="max-width:100%;max-height:115px;object-fit:contain;display:block;margin:0 auto"></div>`;
+    }
+
+    if (cfg.headerStyle === 'minimal') {
+      if (!cfg.company) return '';
+      const contactLine = [
+        cfg.gstin && 'GSTIN: ' + esc(cfg.gstin),
+        cfg.phone || cfg.mobile,
+        cfg.email
+      ].filter(Boolean).join(' &bull; ');
+      return `
+        <div class="doc-hdr-minimal" style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #1e293b;padding-bottom:6px;margin-bottom:10px">
+          <div>
+            <span style="font-size:1.1rem;font-weight:700;color:#0f172a;letter-spacing:0.3px">${esc(cfg.company)}</span>
+            ${cfg.tagline ? `<span style="font-size:0.75rem;color:#64748b;margin-left:8px">${esc(cfg.tagline)}</span>` : ''}
+          </div>
+          ${contactLine ? `<div style="font-size:0.74rem;color:#475569;text-align:right">${contactLine}</div>` : ''}
+        </div>
+      `;
+    }
+
+    if (!cfg.company && !cfg.logoImg) return '';
+
     return `
-      <div class="doc-hdr-modern" style="display:flex;align-items:flex-start;justify-content:space-between;border-bottom:2px solid #0f172a;padding-bottom:12px;margin-bottom:14px">
+      <div class="doc-hdr-modern" style="display:flex;align-items:flex-start;justify-content:space-between;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:12px">
         <div class="doc-hdr-left" style="display:flex;align-items:center;gap:14px;flex:1">
-          ${s.logoImg ? `<img class="doc-logo-img" src="${s.logoImg}" alt="Logo" style="max-height:75px;max-width:140px;object-fit:contain">` : ''}
+          ${cfg.logoImg ? `<img class="doc-logo-img" src="${cfg.logoImg}" alt="Logo" style="max-height:70px;max-width:135px;object-fit:contain">` : ''}
           <div style="flex:1">
-            <div class="doc-hdr-company" style="font-size:1.45rem;font-weight:800;color:#0f172a;line-height:1.2;text-transform:uppercase;letter-spacing:0.5px">${esc(s.company || 'MR_Quoter Enterprise')}</div>
-            ${s.tagline ? `<div class="doc-hdr-tagline" style="font-size:0.85rem;color:#475569;margin-top:2px;font-style:italic">${esc(s.tagline)}</div>` : ''}
-            ${(s.address1 || s.city || s.state) ? `
-              <div class="doc-hdr-address" style="font-size:0.82rem;color:#334155;margin-top:3px">
-                ${[s.address1, s.address2, s.city, s.state && (s.state + (s.pincode ? ' - ' + s.pincode : ''))].filter(Boolean).map(esc).join(', ')}
+            <div class="doc-hdr-company" style="font-size:1.35rem;font-weight:800;color:#0f172a;line-height:1.2;text-transform:uppercase;letter-spacing:0.5px">${esc(cfg.company || 'MR_Quoter Enterprise')}</div>
+            ${cfg.tagline ? `<div class="doc-hdr-tagline" style="font-size:0.82rem;color:#475569;margin-top:2px;font-style:italic">${esc(cfg.tagline)}</div>` : ''}
+            ${(cfg.address1 || cfg.city || cfg.state) ? `
+              <div class="doc-hdr-address" style="font-size:0.78rem;color:#334155;margin-top:2px">
+                ${[cfg.address1, cfg.address2, cfg.city, cfg.state && (cfg.state + (cfg.pincode ? ' - ' + cfg.pincode : ''))].filter(Boolean).map(esc).join(', ')}
               </div>` : ''}
-            ${(s.phone || s.mobile || s.email || s.website) ? `
-              <div class="doc-hdr-contacts" style="font-size:0.78rem;color:#475569;margin-top:2px">
-                ${[s.phone && 'Tel: ' + esc(s.phone), s.mobile && 'Mob: ' + esc(s.mobile), s.email && 'Email: ' + esc(s.email), s.website && 'Web: ' + esc(s.website)].filter(Boolean).join(' &nbsp;|&nbsp; ')}
+            ${(cfg.phone || cfg.mobile || cfg.email || cfg.website) ? `
+              <div class="doc-hdr-contacts" style="font-size:0.75rem;color:#475569;margin-top:2px">
+                ${[cfg.phone && 'Tel: ' + esc(cfg.phone), cfg.mobile && 'Mob: ' + esc(cfg.mobile), cfg.email && 'Email: ' + esc(cfg.email), cfg.website && 'Web: ' + esc(cfg.website)].filter(Boolean).join(' &nbsp;|&nbsp; ')}
               </div>` : ''}
-            ${(s.gstin || s.pan || s.msme || s.cin) ? `
-              <div class="doc-hdr-regs" style="font-size:0.78rem;color:#0f172a;margin-top:3px">
-                ${[s.gstin && '<b>GSTIN:</b> ' + esc(s.gstin), s.pan && '<b>PAN:</b> ' + esc(s.pan), s.msme && '<b>MSME:</b> ' + esc(s.msme), s.cin && '<b>CIN:</b> ' + esc(s.cin)].filter(Boolean).join(' &nbsp;&bull;&nbsp; ')}
+            ${(cfg.gstin || cfg.pan || cfg.msme || cfg.cin) ? `
+              <div class="doc-hdr-regs" style="font-size:0.75rem;color:#0f172a;margin-top:2px">
+                ${[cfg.gstin && '<b>GSTIN:</b> ' + esc(cfg.gstin), cfg.pan && '<b>PAN:</b> ' + esc(cfg.pan), cfg.msme && '<b>MSME:</b> ' + esc(cfg.msme), cfg.cin && '<b>CIN:</b> ' + esc(cfg.cin)].filter(Boolean).join(' &nbsp;&bull;&nbsp; ')}
               </div>` : ''}
           </div>
         </div>
-        ${(s.isoStandard || s.isoImg) ? `
-          <div class="doc-hdr-iso" style="text-align:right;max-width:160px">
-            ${s.isoImg ? `<img src="${s.isoImg}" style="max-height:48px;margin-bottom:2px" alt="ISO">` : ''}
-            ${s.isoStandard ? `<div style="font-size:0.72rem;font-weight:700;color:#0284c7">${esc(s.isoStandard)}</div>` : ''}
+        ${(cfg.isoStandard || cfg.isoImg) ? `
+          <div class="doc-hdr-iso" style="text-align:right;max-width:150px">
+            ${cfg.isoImg ? `<img src="${cfg.isoImg}" style="max-height:44px;margin-bottom:2px" alt="ISO">` : ''}
+            ${cfg.isoStandard ? `<div style="font-size:0.7rem;font-weight:700;color:#0284c7">${esc(cfg.isoStandard)}</div>` : ''}
           </div>` : ''}
       </div>
     `;
   }
 
   /**
-   * Render Standard Company Footer HTML
+   * Render Standard Company Footer HTML (supports repeating per-page footer & "Page X of Y")
    */
-  function renderCompanyFooter(s) {
-    const ftrImg = (typeof window.getFooterImg === 'function' ? window.getFooterImg() : s.footerImg) || '';
-    if (s.footerStyle === 'letterhead' && ftrImg) {
-      return `<div style="text-align:center;margin-top:14px"><img class="ft-img" src="${ftrImg}" style="max-width:100%;max-height:100px;object-fit:contain" alt=""></div>`;
+  function renderCompanyFooter(s, pageInfo) {
+    const cfg = s || getSettings();
+    const lh = getLetterheadConfig(cfg);
+    const info = pageInfo || {};
+    const pageLabel = (lh.showPageNumbers && info.totalPages)
+      ? `<span class="doc-page-num" style="font-weight:600;color:#334155;white-space:nowrap">Page ${info.pageNum} of ${info.totalPages}</span>`
+      : '';
+
+    if (lh.mode === 'none' || lh.mode === 'full_page') {
+      return pageLabel
+        ? `<div class="doc-ftr-minimal" style="display:flex;justify-content:flex-end;font-size:0.72rem;color:#475569;padding-top:4px">${pageLabel}</div>`
+        : '';
+    }
+
+    const ftrImg = (typeof window.getFooterImg === 'function' ? window.getFooterImg() : cfg.footerImg) || '';
+    if (cfg.headerStyle === 'letterhead' && ftrImg) {
+      return `
+        <div class="doc-ftr-banner" style="padding-top:4px">
+          <img class="ft-img" src="${ftrImg}" style="max-width:100%;max-height:85px;object-fit:contain;display:block;margin:0 auto" alt="">
+          ${pageLabel ? `<div style="text-align:right;font-size:0.7rem;color:#475569;margin-top:2px">${pageLabel}</div>` : ''}
+        </div>
+      `;
+    }
+
+    const leftParts = [
+      cfg.company ? `<b>${esc(cfg.company)}</b>` : '',
+      info.docNo ? `Ref: <b>${esc(info.docNo)}</b>` : ''
+    ].filter(Boolean).join(' &bull; ');
+
+    const midParts = [cfg.email, cfg.website, cfg.phone || cfg.mobile].filter(Boolean).map(esc).join(' &nbsp;|&nbsp; ');
+
+    if (!leftParts && !midParts && !pageLabel) return '';
+
+    return `
+      <div class="doc-ftr-modern" style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #cbd5e1;padding-top:6px;font-size:0.72rem;color:#475569">
+        <div style="flex:1;min-width:0">${leftParts || (cfg.isoStandard ? esc(cfg.isoStandard) : '')}</div>
+        ${midParts ? `<div style="text-align:center;flex:1;min-width:0">${midParts}</div>` : ''}
+        <div style="text-align:right;flex-shrink:0">${pageLabel}</div>
+      </div>
+    `;
+  }
+
+  function renderLetterheadLayer(s, pageIndex) {
+    const cfg = s || getSettings();
+    const lh = getLetterheadConfig(cfg);
+    if (lh.mode === 'full_page' && lh.img) {
+      if (lh.applyTo === 'first' && pageIndex > 0) return '';
+      if (lh.centerLogo) {
+        return `<div class="doc-lh-layer" style="opacity:${lh.opacity}"><img class="doc-lh-logo" src="${lh.img}" alt="" style="width:${lh.logoSizeMm}mm"></div>`;
+      }
+      return `<div class="doc-lh-layer" style="opacity:${lh.opacity}"><img class="doc-lh-img" src="${lh.img}" alt=""></div>`;
+    }
+    if (cfg.watermarkImg && lh.mode !== 'none') {
+      return `<img class="wm" src="${cfg.watermarkImg}" alt="">`;
     }
     return '';
+  }
+
+  function buildPaginatedPages({ bodyHtml, headerHtml, footerHtmlFn, settings, docNo }) {
+    const s = settings || getSettings();
+    const dim = getPageDimensions(s);
+    const lh = getLetterheadConfig(s);
+    const m = lh.margins;
+    const hHtml = headerHtml !== undefined ? headerHtml : renderCompanyHeader(s);
+    const makeFooter = typeof footerHtmlFn === 'function'
+      ? footerHtmlFn
+      : (pageNum, totalPages) => renderCompanyFooter(s, { pageNum, totalPages, docNo });
+
+    syncPrintPageStyle(s);
+
+    const paddingCss = `${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm`;
+
+    const measurer = document.createElement('div');
+    measurer.style.cssText = `position:fixed;left:-99999px;top:0;visibility:hidden;pointer-events:none;width:${dim.widthMm}mm;z-index:-1;`;
+    measurer.innerHTML = `
+      <div class="doc-page doc" data-page-size="${dim.size}" style="width:${dim.widthMm}mm;height:${dim.heightMm}mm;box-sizing:border-box;position:relative;overflow:hidden;background:#fff;">
+        <div class="doc-page-inner" style="padding:${paddingCss};display:flex;flex-direction:column;height:100%;box-sizing:border-box;">
+          <div class="doc-page-header" style="flex-shrink:0;">${hHtml}</div>
+          <div class="doc-page-body" style="flex:1 1 auto;min-height:0;"></div>
+          <div class="doc-page-footer" style="flex-shrink:0;margin-top:auto;">${makeFooter(1, 99)}</div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(measurer);
+
+    const mPage = measurer.querySelector('.doc-page');
+    const mInner = measurer.querySelector('.doc-page-inner');
+    const mHeader = measurer.querySelector('.doc-page-header');
+    const mFooter = measurer.querySelector('.doc-page-footer');
+    const mBody = measurer.querySelector('.doc-page-body');
+
+    const innerStyles = window.getComputedStyle(mInner);
+    const padTop = parseFloat(innerStyles.paddingTop) || 0;
+    const padBottom = parseFloat(innerStyles.paddingBottom) || 0;
+    const pageH = mPage.clientHeight;
+    const headerH = mHeader.offsetHeight;
+    const footerH = mFooter.offsetHeight;
+    const maxBodyH = Math.max(120, pageH - padTop - padBottom - headerH - footerH - 6);
+
+    const staging = document.createElement('div');
+    staging.className = 'doc';
+    staging.style.cssText = `width:${mBody.clientWidth}px;box-sizing:border-box;`;
+    staging.innerHTML = bodyHtml || '';
+
+    const pagesContent = [];
+    let currentBucket = document.createElement('div');
+    mBody.innerHTML = '';
+    mBody.appendChild(currentBucket);
+
+    function startNewPage() {
+      pagesContent.push(currentBucket.innerHTML);
+      currentBucket = document.createElement('div');
+      mBody.innerHTML = '';
+      mBody.appendChild(currentBucket);
+    }
+
+    function appendNodeOrSplit(node) {
+      if (node.nodeType === 3 && !node.textContent.trim()) return;
+      if (node.nodeType !== 1) {
+        currentBucket.appendChild(node.cloneNode(true));
+        return;
+      }
+
+      const clone = node.cloneNode(true);
+      currentBucket.appendChild(clone);
+      if (currentBucket.offsetHeight <= maxBodyH) {
+        return;
+      }
+      currentBucket.removeChild(clone);
+
+      if (node.tagName === 'TABLE' && node.tBodies && node.tBodies.length > 0) {
+        const thead = node.tHead ? node.tHead.cloneNode(true) : null;
+        const tfoot = node.tFoot ? node.tFoot.cloneNode(true) : null;
+        const rows = [];
+        for (let b = 0; b < node.tBodies.length; b++) {
+          Array.from(node.tBodies[b].rows).forEach(r => rows.push(r));
+        }
+
+        if (rows.length > 0) {
+          let tbl = node.cloneNode(false);
+          if (thead) tbl.appendChild(thead.cloneNode(true));
+          let tbody = document.createElement('tbody');
+          tbl.appendChild(tbody);
+          currentBucket.appendChild(tbl);
+
+          if (currentBucket.children.length > 1 && currentBucket.offsetHeight > maxBodyH) {
+            currentBucket.removeChild(tbl);
+            startNewPage();
+            tbl = node.cloneNode(false);
+            if (thead) tbl.appendChild(thead.cloneNode(true));
+            tbody = document.createElement('tbody');
+            tbl.appendChild(tbody);
+            currentBucket.appendChild(tbl);
+          }
+
+          for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+            const rowClone = rows[rIdx].cloneNode(true);
+            tbody.appendChild(rowClone);
+            if (currentBucket.offsetHeight > maxBodyH) {
+              if (tbody.rows.length > 1) {
+                tbody.removeChild(rowClone);
+                startNewPage();
+                tbl = node.cloneNode(false);
+                if (thead) tbl.appendChild(thead.cloneNode(true));
+                tbody = document.createElement('tbody');
+                tbl.appendChild(tbody);
+                currentBucket.appendChild(tbl);
+                tbody.appendChild(rowClone);
+              } else if (currentBucket.children.length > 1) {
+                currentBucket.removeChild(tbl);
+                startNewPage();
+                tbl = node.cloneNode(false);
+                if (thead) tbl.appendChild(thead.cloneNode(true));
+                tbody = document.createElement('tbody');
+                tbl.appendChild(tbody);
+                currentBucket.appendChild(tbl);
+                tbody.appendChild(rowClone);
+              }
+            }
+          }
+
+          if (tfoot) {
+            tbl.appendChild(tfoot.cloneNode(true));
+            if (currentBucket.offsetHeight > maxBodyH && tbody.rows.length > 0) {
+              tbl.removeChild(tbl.tFoot);
+              startNewPage();
+              const fTbl = node.cloneNode(false);
+              if (thead) fTbl.appendChild(thead.cloneNode(true));
+              fTbl.appendChild(tfoot.cloneNode(true));
+              currentBucket.appendChild(fTbl);
+            }
+          }
+          return;
+        }
+      }
+
+      if ((node.tagName === 'OL' || node.tagName === 'UL') && node.children.length > 1) {
+        const items = Array.from(node.children);
+        let list = node.cloneNode(false);
+        currentBucket.appendChild(list);
+        for (let i = 0; i < items.length; i++) {
+          const liClone = items[i].cloneNode(true);
+          list.appendChild(liClone);
+          if (currentBucket.offsetHeight > maxBodyH) {
+            if (list.children.length > 1) {
+              list.removeChild(liClone);
+              startNewPage();
+              list = node.cloneNode(false);
+              if (node.tagName === 'OL') list.setAttribute('start', String(i + 1));
+              currentBucket.appendChild(list);
+              list.appendChild(liClone);
+            } else if (currentBucket.children.length > 1) {
+              currentBucket.removeChild(list);
+              startNewPage();
+              list = node.cloneNode(false);
+              if (node.tagName === 'OL') list.setAttribute('start', String(i + 1));
+              currentBucket.appendChild(list);
+              list.appendChild(liClone);
+            }
+          }
+        }
+        return;
+      }
+
+      if (currentBucket.children.length > 0) {
+        startNewPage();
+        currentBucket.appendChild(clone);
+      } else {
+        currentBucket.appendChild(clone);
+      }
+    }
+
+    Array.from(staging.childNodes).forEach(appendNodeOrSplit);
+    if (currentBucket.innerHTML.trim() || pagesContent.length === 0) {
+      pagesContent.push(currentBucket.innerHTML);
+    }
+
+    document.body.removeChild(measurer);
+
+    const totalPages = pagesContent.length;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'doc-pages';
+    wrapper.setAttribute('data-page-size', dim.size);
+
+    pagesContent.forEach((pBodyHtml, idx) => {
+      const pageEl = document.createElement('div');
+      pageEl.className = 'doc-page doc';
+      pageEl.setAttribute('data-page', String(idx + 1));
+      pageEl.setAttribute('data-total-pages', String(totalPages));
+      pageEl.style.width = dim.widthMm + 'mm';
+      pageEl.style.height = dim.heightMm + 'mm';
+
+      const lhHtml = renderLetterheadLayer(s, idx);
+      const fHtml = makeFooter(idx + 1, totalPages);
+
+      pageEl.innerHTML = `
+        ${lhHtml}
+        <div class="doc-page-inner" style="padding:${paddingCss}">
+          ${hHtml ? `<div class="doc-page-header">${hHtml}</div>` : ''}
+          <div class="doc-page-body">${pBodyHtml}</div>
+          ${fHtml ? `<div class="doc-page-footer">${fHtml}</div>` : ''}
+        </div>
+      `;
+      wrapper.appendChild(pageEl);
+    });
+
+    return wrapper;
+  }
+
+  function waitForImages(root) {
+    const imgs = Array.from(root.querySelectorAll('img'));
+    return Promise.all(imgs.map(img => {
+      if (img.complete) return Promise.resolve();
+      return new Promise(res => {
+        img.addEventListener('load', res, { once: true });
+        img.addEventListener('error', res, { once: true });
+      });
+    }));
+  }
+
+  async function exportPagesToPdf(pagesContainer, filename, settings, { save = true } = {}) {
+    if (typeof window.html2pdf !== 'function' && typeof html2pdf === 'undefined') {
+      throw new Error('PDF generator library loading, please try again in a moment.');
+    }
+    const s = settings || getSettings();
+    const dim = getPageDimensions(s);
+    const pageEls = Array.from(pagesContainer.querySelectorAll('.doc-page'));
+    if (!pageEls.length) {
+      throw new Error('No pages to export.');
+    }
+
+    await waitForImages(pagesContainer);
+
+    const h2p = window.html2pdf || html2pdf;
+    const baseOpt = {
+      margin: 0,
+      filename: filename || 'document.pdf',
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0 },
+      jsPDF: { unit: 'mm', format: dim.size, orientation: 'portrait' }
+    };
+
+    const worker = h2p().set(baseOpt).from(pageEls[0]).toPdf();
+    const pdf = await worker.get('pdf');
+
+    for (let i = 1; i < pageEls.length; i++) {
+      const imgData = await h2p().set(baseOpt).from(pageEls[i]).toImg().get('img');
+      pdf.addPage(dim.size, 'portrait');
+      pdf.addImage(imgData.src, 'JPEG', 0, 0, dim.widthMm, dim.heightMm);
+    }
+
+    if (save) {
+      pdf.save(filename || 'document.pdf');
+      return null;
+    }
+    return pdf.output('blob');
   }
 
   /**
@@ -606,132 +992,112 @@
     `;
   }
 
-  /**
-   * Preview in Sheet
-   */
+  function stripOuterHeaderFooter(fullHtml) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = fullHtml;
+    tmp.querySelectorAll('.wm, .doc-hdr-modern, .doc-hdr-minimal, .hd-img, .ft-img, .doc-ftr-modern, .doc-ftr-banner, .doc-ftr-minimal').forEach(el => {
+      if (el.parentElement && el.parentElement.children.length === 1 && el.parentElement.style && el.parentElement.style.textAlign === 'center') {
+        el.parentElement.remove();
+      } else {
+        el.remove();
+      }
+    });
+    const inner = tmp.querySelector('div[style*="z-index:1"]');
+    return inner ? inner.innerHTML : tmp.innerHTML;
+  }
+
   function previewDoc(d, opts = {}) {
-    const html = renderDocumentHTML(d, opts);
-    window.previewDocInSheet(html, d.no);
+    const s = getSettings();
+    const bodyHtml = stripOuterHeaderFooter(renderDocumentHTML(d, opts));
+    const pagesEl = buildPaginatedPages({ bodyHtml, settings: s, docNo: d.no });
+    window.previewDocInSheet(pagesEl, d.no);
   }
 
   function previewVoucher(v) {
-    const html = renderVoucherHTML(v);
-    window.previewDocInSheet(html, v.voucherNo);
+    const s = getSettings();
+    const bodyHtml = stripOuterHeaderFooter(renderVoucherHTML(v));
+    const pagesEl = buildPaginatedPages({ bodyHtml, settings: s, docNo: v.voucherNo });
+    window.previewDocInSheet(pagesEl, v.voucherNo);
   }
 
-  /**
-   * Preview Any Financial Report with Standard Header & Footer
-   */
   function previewReport(title, contentHtml) {
     const s = getSettings();
-    const wmImg = s.watermarkImg || '';
-    const html = `
-      ${wmImg ? `<img class="wm" src="${wmImg}" alt="" style="position:absolute;top:30%;left:15%;width:70%;opacity:0.07;pointer-events:none;z-index:0">` : ''}
-      <div style="position:relative;z-index:1;font-family:inherit;color:#0f172a;line-height:1.4">
-        ${renderCompanyHeader(s)}
-        <div style="text-align:center;margin:8px 0 16px">
-          <div style="font-size:1.3rem;font-weight:800;letter-spacing:1px;color:#0f172a;text-transform:uppercase">${esc(title)}</div>
-          <div style="font-size:0.78rem;color:#64748b;margin-top:2px">Generated on ${fmtDate(new Date())} &bull; ${esc(s.company || 'MR_Quoter Enterprise')}</div>
+    const bodyHtml = `
+      <div style="text-align:center;margin:4px 0 14px">
+        <div style="font-size:1.3rem;font-weight:800;letter-spacing:1px;color:#0f172a;text-transform:uppercase">${esc(title)}</div>
+        <div style="font-size:0.78rem;color:#64748b;margin-top:2px">Generated on ${fmtDate(new Date())} &bull; ${esc(s.company || 'MR_Quoter Enterprise')}</div>
+      </div>
+      ${contentHtml}
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:32px;padding-top:12px;border-top:1px dashed #cbd5e1;font-size:0.8rem">
+        <div>
+          <div class="mute sm">Prepared By: Accounts</div>
+          <div style="height:35px"></div>
+          <div>Accountant Signature</div>
         </div>
-        ${contentHtml}
-        <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:40px;padding-top:12px;border-top:1px dashed #cbd5e1;font-size:0.8rem">
-          <div>
-            <div class="mute sm">Prepared By: Accounts</div>
-            <div style="height:35px"></div>
-            <div>Accountant Signature</div>
-          </div>
-          <div style="text-align:right">
-            <div>For <b>${esc(s.company || 'MR_Quoter Enterprise')}</b></div>
-            <div style="height:35px"></div>
-            <div><b>Authorized Signatory</b></div>
-          </div>
+        <div style="text-align:right">
+          <div>For <b>${esc(s.company || 'MR_Quoter Enterprise')}</b></div>
+          <div style="height:35px"></div>
+          <div><b>Authorized Signatory</b></div>
         </div>
-        ${renderCompanyFooter(s)}
       </div>
     `;
-    window.previewDocInSheet(html, title);
+    const pagesEl = buildPaginatedPages({ bodyHtml, settings: s, docNo: title });
+    window.previewDocInSheet(pagesEl, title);
   }
 
-  /**
-   * Direct PDF Download using html2pdf
-   */
   async function downloadDocPdfDirect(d, opts = {}) {
     if (typeof window.toast === 'function') window.toast('⏳ Generating official PDF document...');
-    const html = renderDocumentHTML(d, opts);
+    const s = getSettings();
+    const dim = getPageDimensions(s);
+    const bodyHtml = stripOuterHeaderFooter(renderDocumentHTML(d, opts));
     const safeName = `${(DOC_LABELS[d.docType] || 'Document')}_${(d.no || 'doc').replace(/[/\\?%*:|"<>]/g, '_')}.pdf`;
 
     const container = document.createElement('div');
-    container.style.position = 'fixed';
-    container.style.left = '0';
-    container.style.top = '0';
-    container.style.width = '210mm';
-    container.style.maxWidth = '210mm';
-    container.style.zIndex = '-9999';
-    container.style.opacity = '1';
-    container.style.background = '#ffffff';
-    container.innerHTML = `<div class="sheet doc" style="box-shadow:none;margin:0;padding:12mm;width:100%">${html}</div>`;
+    container.style.cssText = `position:fixed;left:0;top:0;width:${dim.widthMm}mm;z-index:-9999;opacity:1;background:#ffffff;pointer-events:none;`;
+    const pagesEl = buildPaginatedPages({ bodyHtml, settings: s, docNo: d.no });
+    container.appendChild(pagesEl);
     document.body.appendChild(container);
 
-    await new Promise(r => setTimeout(r, 200));
+    await new Promise(r => setTimeout(r, 150));
 
-    if (typeof window.html2pdf === 'function') {
-      try {
-        await window.html2pdf().from(container).set({
-          margin: [8, 8, 8, 8],
-          filename: safeName,
-          image: { type: 'jpeg', quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true, logging: false },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-        }).save();
-        document.body.removeChild(container);
-        if (typeof window.toast === 'function') window.toast('✅ PDF downloaded successfully!');
-        return;
-      } catch (err) {
-        console.warn('html2pdf failed:', err);
-      }
+    try {
+      await exportPagesToPdf(pagesEl, safeName, s, { save: true });
+      document.body.removeChild(container);
+      if (typeof window.toast === 'function') window.toast('✅ PDF downloaded successfully!');
+      return;
+    } catch (err) {
+      console.warn('html2pdf failed:', err);
     }
 
-    document.body.removeChild(container);
+    if (container.parentNode) document.body.removeChild(container);
     previewDoc(d, opts);
   }
 
   async function downloadVchPdfDirect(v) {
     if (typeof window.toast === 'function') window.toast('⏳ Generating voucher PDF...');
-    const html = renderVoucherHTML(v);
+    const s = getSettings();
+    const dim = getPageDimensions(s);
+    const bodyHtml = stripOuterHeaderFooter(renderVoucherHTML(v));
     const safeName = `Voucher_${(v.voucherNo || 'vch').replace(/[/\\?%*:|"<>]/g, '_')}.pdf`;
 
     const container = document.createElement('div');
-    container.style.position = 'fixed';
-    container.style.left = '0';
-    container.style.top = '0';
-    container.style.width = '210mm';
-    container.style.maxWidth = '210mm';
-    container.style.zIndex = '-9999';
-    container.style.opacity = '1';
-    container.style.background = '#ffffff';
-    container.innerHTML = `<div class="sheet doc" style="box-shadow:none;margin:0;padding:12mm;width:100%">${html}</div>`;
+    container.style.cssText = `position:fixed;left:0;top:0;width:${dim.widthMm}mm;z-index:-9999;opacity:1;background:#ffffff;pointer-events:none;`;
+    const pagesEl = buildPaginatedPages({ bodyHtml, settings: s, docNo: v.voucherNo });
+    container.appendChild(pagesEl);
     document.body.appendChild(container);
 
-    await new Promise(r => setTimeout(r, 200));
+    await new Promise(r => setTimeout(r, 150));
 
-    if (typeof window.html2pdf === 'function') {
-      try {
-        await window.html2pdf().from(container).set({
-          margin: [8, 8, 8, 8],
-          filename: safeName,
-          image: { type: 'jpeg', quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true, logging: false },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-        }).save();
-        document.body.removeChild(container);
-        if (typeof window.toast === 'function') window.toast('✅ Voucher PDF downloaded!');
-        return;
-      } catch (err) {
-        console.warn('html2pdf failed:', err);
-      }
+    try {
+      await exportPagesToPdf(pagesEl, safeName, s, { save: true });
+      document.body.removeChild(container);
+      if (typeof window.toast === 'function') window.toast('✅ Voucher PDF downloaded!');
+      return;
+    } catch (err) {
+      console.warn('html2pdf failed:', err);
     }
 
-    document.body.removeChild(container);
+    if (container.parentNode) document.body.removeChild(container);
     previewVoucher(v);
   }
 
@@ -812,6 +1178,11 @@
   window.QuoteDeskPrint = {
     renderCompanyHeader,
     renderCompanyFooter,
+    getPageDimensions,
+    getLetterheadConfig,
+    syncPrintPageStyle,
+    buildPaginatedPages,
+    exportPagesToPdf,
     renderDocumentHTML,
     renderVoucherHTML,
     previewDoc,

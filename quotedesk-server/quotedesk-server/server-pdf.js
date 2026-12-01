@@ -92,12 +92,58 @@ async function generateQuotationPdf(quote, settings = {}, publicUrl = '') {
       const gstAmt = q.gst ? Math.round(taxable * gstRate / 100) : 0;
       const grandTotal = Math.round(taxable + gstAmt);
 
-      // Create PDFKit document: A4 (595.28 x 841.89 pt) with 36pt (0.5 in) margins
+      const mmToPt = mm => (Number(mm) || 0) * 2.83464567;
+      const isFullLh = s.letterheadMode === 'full_page' && s.letterheadImg;
+      const pageSize = s.letterheadPageSize === 'letter' ? 'LETTER' : 'A4';
+      const margins = isFullLh
+        ? {
+            top: Math.max(12, mmToPt(s.letterheadMarginTop ?? 15)),
+            bottom: Math.max(24, mmToPt(s.letterheadMarginBottom ?? 15)),
+            left: Math.max(12, mmToPt(s.letterheadMarginLeft ?? 13)),
+            right: Math.max(12, mmToPt(s.letterheadMarginRight ?? 13))
+          }
+        : { top: 36, bottom: 45, left: 36, right: 36 };
+
       const doc = new PDFDocument({
-        size: 'A4',
-        margins: { top: 36, bottom: 45, left: 36, right: 36 },
+        size: pageSize,
+        margins,
         bufferPages: true,
         autoFirstPage: true
+      });
+
+      let lhBuffer = null;
+      if (isFullLh && typeof s.letterheadImg === 'string' && s.letterheadImg.includes('base64,')) {
+        try {
+          lhBuffer = Buffer.from(s.letterheadImg.split('base64,')[1], 'base64');
+        } catch (e) {}
+      }
+      const lhOpacity = Math.min(100, Math.max(10, Number(s.letterheadOpacity ?? 100))) / 100;
+      const lhApplyFirstOnly = s.letterheadApplyTo === 'first';
+      const lhCenterLogo = Boolean(s.letterheadCenterLogo);
+      const lhLogoW = mmToPt(Math.min(180, Math.max(20, Number(s.letterheadLogoSize ?? 90))));
+
+      function drawLetterheadBackground(pageIndex) {
+        if (!lhBuffer) return;
+        if (lhApplyFirstOnly && pageIndex > 0) return;
+        try {
+          doc.save();
+          doc.opacity(lhOpacity);
+          if (lhCenterLogo) {
+            const x = (doc.page.width - lhLogoW) / 2;
+            const y = (doc.page.height - lhLogoW) / 2;
+            doc.image(lhBuffer, x, y, { fit: [lhLogoW, lhLogoW], align: 'center', valign: 'center' });
+          } else {
+            doc.image(lhBuffer, 0, 0, { cover: [doc.page.width, doc.page.height] });
+          }
+          doc.restore();
+        } catch (e) {}
+      }
+
+      let lhPageCounter = 0;
+      drawLetterheadBackground(0);
+      doc.on('pageAdded', () => {
+        lhPageCounter++;
+        drawLetterheadBackground(lhPageCounter);
       });
 
       const buffers = [];
@@ -126,8 +172,8 @@ async function generateQuotationPdf(quote, settings = {}, publicUrl = '') {
 
       const pageWidth = doc.page.width; // 595.28
       const pageHeight = doc.page.height; // 841.89
-      const leftMargin = 36;
-      const rightMargin = pageWidth - 36; // 559.28
+      const leftMargin = margins.left;
+      const rightMargin = pageWidth - margins.right;
       const contentWidth = rightMargin - leftMargin; // 523.28
 
       const primaryColor = '#1e3a8a'; // Deep blue

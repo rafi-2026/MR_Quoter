@@ -17,7 +17,9 @@ services:
       - key: BREVO_API_KEY
         sync: false
       - key: MASTER_PASSWORD
-        value: Rafiq@24
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://mr-quoter.onrender.com
       - key: SMTP_HOST
         value: smtp.gmail.com
       - key: SMTP_PORT
@@ -27,5 +29,5 @@ services:
       - key: SMTP_USER
         value: rafioffl20@gmail.com
       - key: SMTP_PASS
-        value: lchtgoajiakktwhb
+        sync: false
 

@@ -694,13 +694,15 @@
 
     m.innerHTML = `
       <div class="ph">
-        <div class="ph-title-wrap">
-          <a href="#/documents" class="ph-btn-back">&lsaquo; Back</a>
+        <div>
+          <a href="#/documents" class="sm">&lsaquo; Back to all documents</a>
           <h1>${DOC_ICONS[d.docType] || '📄'} ${esc(d.no)} ${statusBadge(d.status)}</h1>
-          <span class="mute sm" style="font-size:0.78rem">
-            <b>${esc(typeLabel)}</b> &middot; ${revBadge} &middot; ${fmtDate(d.date)}
-            ${d.sourceDocNo ? `&middot; Linked: <b>${esc(d.sourceDocNo)}</b>` : ''}
-          </span>
+          <div class="mute sm">
+            <b>${esc(typeLabel)}</b> &middot; ${revBadge} &middot; Created on ${fmtDate(d.date)}
+            ${d.sourceDocNo ? `&middot; Linked to Quote <b>${esc(d.sourceDocNo)}</b>` : ''}
+            ${d.revReason ? `<br><span style="color:#0284c7"><b>Revision Note:</b> ${esc(d.revReason)}</span>` : ''}
+            ${d.superseded ? `<br><span style="color:#dc2626;font-weight:700">⚠️ This revision has been replaced by a newer revision.</span>` : ''}
+          </div>
         </div>
         <div class="acts" id="docDetailActs"></div>
       </div>
@@ -1084,11 +1086,6 @@
     if (!el) return;
 
     const acts = [];
-    const sideHidden = document.querySelector('.qg') && document.querySelector('.qg').classList.contains('side-hidden');
-    acts.push(`<button class="btn sm" id="btnToggleDocSide" style="background:${sideHidden ? '#2563eb' : '#f1f5f9'};color:${sideHidden ? '#fff' : '#334155'};border:1px solid ${sideHidden ? '#1d4ed8' : '#cbd5e1'};font-weight:600" title="${sideHidden ? 'Show summary and controls' : 'Expand full screen editor'}">${sideHidden ? '◧ Show Summary' : '◫ Full View'}</button>`);
-    if (!isLocked) {
-      acts.push(`<button class="btn sm" id="actSaveDraftDoc" style="background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;font-weight:600">💾 Save &amp; Draft</button>`);
-    }
     acts.push(`<button class="btn sm ghost" id="actViewPrint" title="Printable Preview">👁 View / Print</button>`);
     acts.push(`<button class="btn sm ghost" id="actDownloadPdf" title="Download PDF">📥 PDF</button>`);
     acts.push(`<button class="btn sm ghost" id="actMailDoc" title="Email Document">✉ Email</button>`);
@@ -1103,25 +1100,6 @@
     }
 
     el.innerHTML = acts.join('');
-
-    const btnSaveDraft = $('#actSaveDraftDoc');
-    if (btnSaveDraft) {
-      btnSaveDraft.onclick = () => {
-        const btnSaveMain = $('#btnSaveDocLines');
-        if (btnSaveMain) btnSaveMain.click();
-      };
-    }
-
-    const btnTogSide = $('#btnToggleDocSide');
-    if (btnTogSide) {
-      btnTogSide.onclick = () => {
-        const qg = document.querySelector('.qg');
-        if (qg) {
-          qg.classList.toggle('side-hidden');
-          renderDetailActs(d, isLocked);
-        }
-      };
-    }
 
     const btnVp = $('#actViewPrint');
     if (btnVp) btnVp.onclick = () => {
@@ -1289,7 +1267,7 @@
     }).join('');
 
     if (!isLocked) {
-      $$('input, select', tbody).forEach(inp => {
+      $('input, select', tbody).forEach(inp => {
         inp.oninput = () => {
           const tr = inp.closest('tr');
           if (tr) {
@@ -1314,7 +1292,7 @@
         };
       });
 
-      $$('[data-delline]', tbody).forEach(btn => {
+      $('[data-delline]', tbody).forEach(btn => {
         btn.onclick = () => {
           collectFormLines();
           const lid = btn.dataset.delline;
@@ -2330,6 +2308,20 @@
     } catch (e) {
       $('.modal-body').innerHTML = `<div class="note bad">${esc(e.message)}</div>`;
     }
+  }
+
+  if (typeof window !== 'undefined' && !window.__qdDocsRtBound) {
+    window.__qdDocsRtBound = true;
+    window.addEventListener('qd:realtime-sync', (e) => {
+      const res = e && e.detail && e.detail.resource;
+      if (res && res !== 'documents' && res !== 'db' && res !== 'quotes') return;
+      if (document.getElementById('docsTableArea')) {
+        loadAndRenderDocs();
+      } else if (location.hash && location.hash.startsWith('#/document/')) {
+        const docId = location.hash.slice('#/document/'.length);
+        if (docId) viewDocument(docId);
+      }
+    });
   }
 
   // Export functions to window

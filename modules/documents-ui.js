@@ -2310,6 +2310,20 @@
     }
   }
 
+  if (typeof window !== 'undefined' && !window.__qdDocsRtBound) {
+    window.__qdDocsRtBound = true;
+    window.addEventListener('qd:realtime-sync', (e) => {
+      const res = e && e.detail && e.detail.resource;
+      if (res && res !== 'documents' && res !== 'db' && res !== 'quotes') return;
+      if (document.getElementById('docsTableArea')) {
+        loadAndRenderDocs();
+      } else if (location.hash && location.hash.startsWith('#/document/')) {
+        const docId = location.hash.slice('#/document/'.length);
+        if (docId) viewDocument(docId);
+      }
+    });
+  }
+
   // Export functions to window
   window.viewDocuments = viewDocuments;
   window.viewDocument = viewDocument;
