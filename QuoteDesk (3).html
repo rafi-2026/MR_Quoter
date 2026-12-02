@@ -4623,6 +4623,60 @@
         print-color-adjust: exact;
       }
     }
+
+    /* ── Responsive Mobile & Tablet Layout Fixes (Quotations, Vouchers, Documents, Accounting) ── */
+    @media (max-width: 900px) {
+      html, body {
+        max-width: 100vw;
+        overflow-x: hidden;
+      }
+      #main, .main, .app-main {
+        max-width: 100vw;
+        min-width: 0;
+        overflow-x: hidden;
+        padding: 12px !important;
+      }
+      .two, .grid.g2, .grid.g3, .grid.g4 {
+        grid-template-columns: 1fr !important;
+      }
+      .two > *, .grid > *, .card, .ph, .tools, .f {
+        min-width: 0;
+        max-width: 100%;
+      }
+      .ph {
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .ph .acts, .tools, .chips {
+        flex-wrap: wrap;
+        max-width: 100%;
+      }
+      .scx {
+        width: 100%;
+        max-width: 100%;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+      }
+      .card input, .card select, .card textarea, .f input, .f select, .f textarea {
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+    }
+
+    @media (max-width: 600px) {
+      #main, .main, .app-main {
+        padding: 10px 8px !important;
+      }
+      .card {
+        padding: 12px 10px !important;
+      }
+      .modal-box, .mbox, .modal > div {
+        width: calc(100vw - 16px) !important;
+        max-width: 100vw !important;
+        max-height: 90vh !important;
+        overflow-y: auto !important;
+      }
+    }
   </style>
 </head>
 
