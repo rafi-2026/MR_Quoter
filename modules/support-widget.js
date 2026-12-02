@@ -70,9 +70,9 @@
         flex-direction: column;
         background: var(--purple-50);
         color: var(--text-primary);
-        border: 1px solid var(--purple-300);
+        border: 2px solid var(--purple-400, #9d8bf4);
         border-radius: var(--r-lg, 24px);
-        box-shadow: var(--shadow-soft);
+        box-shadow: 0 18px 48px rgba(76, 29, 149, 0.22);
         overflow: hidden;
       }
       .sup-panel.open { display: flex; }

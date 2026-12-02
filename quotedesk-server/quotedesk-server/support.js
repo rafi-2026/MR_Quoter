@@ -216,6 +216,59 @@ const BUILTIN_MRQ_KB = [
   }
 ];
 
+function searchOwnQuotesAndCustomers(ctx, queryText) {
+  if (!ctx || !ctx.companyId) return null;
+  const db = typeof getDb === 'function' ? getDb() : {};
+  const allQuotes = Array.isArray(db.quotes) ? db.quotes : [];
+  const allCustomers = Array.isArray(db.customers) ? db.customers : [];
+  const ownQuotes = allQuotes.filter(q => q.companyId === ctx.companyId);
+  const ownCustomers = allCustomers.filter(c => c.companyId === ctx.companyId);
+
+  const stopWords = new Set(['client', 'customer', 'name', 'check', 'there', 'their', 'quote', 'quotes', 'quotation', 'quotations', 'get', 'details', 'detail', 'find', 'search', 'show', 'me', 'for', 'the', 'and', 'with', 'status', 'all', 'list', 'please', 'can', 'you']);
+  const tokens = String(queryText || '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(t => t.length >= 2 && !stopWords.has(t));
+
+  if (!tokens.length) return null;
+
+  const matchedCustomers = ownCustomers.filter(c => {
+    const hay = `${c.name || ''} ${c.company || ''} ${c.city || ''} ${c.gstin || ''} ${c.phone || ''}`.toLowerCase();
+    return tokens.some(t => hay.includes(t));
+  }).slice(0, 5);
+
+  const custNameById = new Map(ownCustomers.map(c => [c.id, c.name || c.company || '']));
+  const matchedQuotes = ownQuotes.filter(q => {
+    const custName = q.customerName || custNameById.get(q.customerId) || '';
+    const hay = `${q.no || ''} ${q.project || ''} ${custName} ${q.status || ''}`.toLowerCase();
+    return tokens.some(t => hay.includes(t));
+  }).sort((a, b) => Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0)).slice(0, 5);
+
+  if (!matchedCustomers.length && !matchedQuotes.length) return null;
+
+  const lines = [];
+  if (matchedCustomers.length) {
+    lines.push('**Matching Customers:**');
+    for (const c of matchedCustomers) {
+      const parts = [c.name || c.company || 'Customer'];
+      if (c.city) parts.push(c.city);
+      if (c.phone) parts.push(`Ph: ${c.phone}`);
+      if (c.gstin) parts.push(`GSTIN: ${c.gstin}`);
+      lines.push(`- ${parts.join(' • ')}`);
+    }
+  }
+  if (matchedQuotes.length) {
+    if (lines.length) lines.push('');
+    lines.push('**Matching Quotations:**');
+    for (const q of matchedQuotes) {
+      const cust = q.customerName || custNameById.get(q.customerId) || q.project || '-';
+      const total = q.totals && q.totals.grandTotal != null ? `₹${Number(q.totals.grandTotal).toLocaleString('en-IN')}` : (q.total != null ? `₹${Number(q.total).toLocaleString('en-IN')}` : '-');
+      lines.push(`- **${q.no || 'Draft'}** | ${cust} | ${total} | Status: **${q.status || 'draft'}** (${q.date || '-'})`);
+    }
+  }
+  return lines.join('\n');
+}
+
 async function searchKbArticles(queryText, errorContext) {
   const kbCol = await getCollection('support_kb_articles');
   let articles = await kbCol.find({ active: true }).toArray();
@@ -505,8 +558,11 @@ function registerSupportRoutes(app, { auth, getDb, getClientIp, getTransporter, 
     let aiUsed = false;
 
     const isGreeting = /^(hi|hello|hey|hii+|good\s*(morning|afternoon|evening)|namaste)\b[!.\s]*$/i.test(cleanUserMsg);
+    const ownDataMatch = !isGreeting ? searchOwnQuotesAndCustomers(ctx, cleanUserMsg) : null;
     if (isGreeting) {
-      replyText = `Hello ${ctx.userName || 'there'}! 👋 Welcome to **MR Quoter Support**.\n\nI can help you with:\n- **Quotations & Invoices** (create, edit, status)\n- **Billing & GST** (CGST/SGST, IGST, discounts)\n- **Stock & Items** (add items, profiles, HSN, rates)\n- **Accounting & Ledger** (customer/supplier ledger, cash & bank float, vouchers)\n- **PDF Export & Letterhead**\n\nJust type your question below, or click **"Raise a ticket"** if you need our team directly!`;
+      replyText = `Hello ${ctx.userName || 'there'}! 👋 Welcome to **MR Quoter Support**.\n\nI can help you with:\n- **Search Your Quotations & Customers** (e.g. *"check office MRK quotations"*)\n- **Billing & GST** (CGST/SGST, IGST, discounts)\n- **Stock & Items** (add items, profiles, HSN, rates)\n- **Accounting & Ledger** (customer/supplier ledger, cash & bank float, vouchers)\n- **PDF Export & Letterhead**\n\nJust type your question below, or click **"Raise a ticket"** if you need our team directly!`;
+    } else if (ownDataMatch) {
+      replyText = `Here is what I found in your company records:\n\n${ownDataMatch}`;
     } else if (cached && (Date.now() - cached.ts < FAQ_CACHE_TTL_MS)) {
       replyText = cached.reply;
       aiUsed = true;
