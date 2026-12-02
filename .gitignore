@@ -9,3 +9,10 @@ QuoteDesk_Master_Documentation.pdf
 data/
 node_modules/
 .metals/
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
