@@ -382,7 +382,16 @@
     `;
 
     const searchInput = $('#ledgerSearchInput', area);
-    if (searchInput) searchInput.oninput = (e) => { ledgerFilter.q = e.target.value; renderLedgersTab(area); };
+    if (searchInput) searchInput.oninput = (e) => {
+      const pos = e.target.selectionStart;
+      ledgerFilter.q = e.target.value;
+      renderLedgersTab(area);
+      const next = $('#ledgerSearchInput', area);
+      if (next) {
+        next.focus();
+        try { next.setSelectionRange(pos, pos); } catch (_) {}
+      }
+    };
 
     const groupSelect = $('#ledgerGroupSelect', area);
     if (groupSelect) groupSelect.onchange = (e) => { ledgerFilter.groupId = e.target.value; renderLedgersTab(area); };
