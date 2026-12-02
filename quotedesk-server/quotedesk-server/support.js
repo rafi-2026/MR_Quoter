@@ -448,13 +448,13 @@ function registerSupportRoutes(app, { auth, getDb, getClientIp, getTransporter, 
         if (cacheKey && !unanswered) {
           faqCache.set(cacheKey, { reply: replyText, kbIds, ts: Date.now() });
         }
-      } else if (kbArticles.length > 0 && aiRes.reason === 'no_api_key') {
-        // Helpful KB-guided fallback when ANTHROPIC_API_KEY is not yet configured
+      } else if (kbArticles.length > 0) {
+        // Helpful KB-guided fallback when ANTHROPIC_API_KEY is unset or unavailable
         const top = kbArticles[0];
         const prefix = errorContext ? `I noticed this error (${errorContext.message || errorContext.code}). ` : '';
         replyText = `${prefix}Here are the steps for **${top.title}**:\n${top.solution_steps}\n\nIf this doesn't solve it, please click "Raise a ticket" and our team will help you.`;
       } else {
-        replyText = 'Assistant is busy right now. Please check our quick troubleshooting steps or click "Raise a ticket" so our support team can help you directly.';
+        replyText = 'Hi! I\'m the MR Quoter Support Assistant. I can help you with **Quotations**, **PDF Export**, **Login & Access**, **Accounting/Ledger**, and **Notifications**. Please describe your question, or click **"Raise a ticket"** for direct support.';
         unanswered = true;
       }
     }
