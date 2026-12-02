@@ -5285,6 +5285,14 @@ app.post('/api/settings/accounting-integration', auth, async (req, res) => {
   }
 });
 
+// ─── Additive Notifications Center Routes (Feature-Flagged) ──────────────
+const { registerNotificationRoutes } = require('./notifications');
+const notificationApi = registerNotificationRoutes(app, { auth, getDb, getClientIp, getTransporter, broadcastTenantEvent });
+
+// ─── Additive Support Assistant Routes (Feature-Flagged) ─────────────────
+const { registerSupportRoutes } = require('./support');
+registerSupportRoutes(app, { auth, getDb, getClientIp, getTransporter, broadcastTenantEvent, notificationApi });
+
 // Serve app for all other routes
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
