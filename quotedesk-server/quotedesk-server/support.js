@@ -153,9 +153,83 @@ function getOwnLatestQuoteSummary(ctx, getDb) {
   };
 }
 
+const BUILTIN_MRQ_KB = [
+  {
+    id: 'builtin_gst_billing',
+    title: 'Billing & GST Calculation (CGST/SGST vs IGST)',
+    category: 'Billing & GST',
+    symptoms: 'GST calculation, tax rate, CGST, SGST, IGST, discount, round-off',
+    keywords: ['gst', 'billing', 'cgst', 'sgst', 'igst', 'tax', 'gstin', 'discount', 'calculation', 'rate'],
+    error_codes: [],
+    solution_steps: '1. Open **Settings** and verify your **Company State** and **GSTIN**.\n2. In your **Customer**, set their **State** and **GSTIN**.\n3. If Customer State matches Company State, MR Quoter applies **CGST + SGST**; if different, it applies **IGST**.\n4. Set item GST % on each line item or product, and check **Discount** and **Round-off** in the quote totals.',
+    active: true
+  },
+  {
+    id: 'builtin_stock_items',
+    title: 'How to Add Stock Items, Profiles & Materials',
+    category: 'Inventory & Items',
+    symptoms: 'add stock, add item, inventory, profiles, materials, HSN, unit rate',
+    keywords: ['stock', 'item', 'items', 'inventory', 'add', 'profile', 'profiles', 'material', 'materials', 'product', 'hsn', 'unit'],
+    error_codes: [],
+    solution_steps: '1. Open **Items / Stock** (or **Products / Profiles**) from the left sidebar.\n2. Click **+ Add Item** (or **+ New**).\n3. Enter the **Item Name**, **Code**, **HSN/SAC**, **Unit** (Sqft, Nos, Kg, etc.), **Rate**, and **GST %**.\n4. Click **Save** — the item is immediately available when creating quotations or material requisitions.',
+    active: true
+  },
+  {
+    id: 'builtin_ledger_accounting',
+    title: 'How to Check Ledger, Cash & Bank Float & Vouchers',
+    category: 'Accounting & Ledger',
+    symptoms: 'check ledger, customer ledger, supplier ledger, cash float, bank, vouchers, day book',
+    keywords: ['ledger', 'accounting', 'account', 'voucher', 'vouchers', 'cash', 'bank', 'float', 'daybook', 'trial', 'balance', 'payment', 'receipt', 'requisition'],
+    error_codes: [],
+    solution_steps: '1. Go to **Accounting** in the left sidebar.\n2. Open **Ledger** to view **Customer / Supplier** balances, opening balances, and transaction history.\n3. Use **Day Book** or **Vouchers** to record Receipts, Payments, Contra, or Material Requisitions.\n4. **Cash & Bank Float** on the Dashboard updates automatically from your recorded Cash and Bank entries.',
+    active: true
+  },
+  {
+    id: 'builtin_quotations',
+    title: 'Creating, Editing & Converting Quotations',
+    category: 'Quotations',
+    symptoms: 'create quote, edit quotation, convert to invoice, quote status, won, approved',
+    keywords: ['quote', 'quotation', 'quotations', 'create', 'invoice', 'convert', 'status', 'draft', 'approved', 'won'],
+    error_codes: [],
+    solution_steps: '1. Click **+ New Quote** (or open **Quotations** from the sidebar).\n2. Select or add a **Customer**, then add **Items / Products** with dimensions, quantity, and rate.\n3. Save as **Draft**, or update status to **Sent / Approved / Won**.\n4. You can **Print / Export PDF** or convert an approved quote into an **Invoice**.',
+    active: true
+  },
+  {
+    id: 'builtin_pdf_letterhead',
+    title: 'PDF Export, Print & Letterhead Setup',
+    category: 'PDF & Print',
+    symptoms: 'pdf export, print, letterhead, header, footer, logo, page numbers',
+    keywords: ['pdf', 'print', 'export', 'letterhead', 'header', 'footer', 'logo', 'page', 'margin'],
+    error_codes: [],
+    solution_steps: '1. Go to **Settings → Letterhead & Print**.\n2. Choose **Header & Footer** mode or **Full-Page Letterhead** mode and upload your PNG letterhead/logo.\n3. Toggle **Show Page Numbers** (`Page X of Y`) and adjust safe margins if needed.\n4. Click **Save settings**, then open any quote and click **Preview / PDF**.',
+    active: true
+  },
+  {
+    id: 'builtin_login_users',
+    title: 'Login, Users & Role Permissions',
+    category: 'Login & Access',
+    symptoms: 'login issue, password, user roles, permissions, 2FA',
+    keywords: ['login', 'password', 'user', 'users', 'role', 'permission', 'access', '2fa', 'otp'],
+    error_codes: [],
+    solution_steps: '1. Company Admins can manage users under **Settings → Users**.\n2. Set user role (`admin` or `sales`) and access (`rw` or `ro`).\n3. If you forgot your password, ask your **Company Admin** to reset it.',
+    active: true
+  }
+];
+
 async function searchKbArticles(queryText, errorContext) {
   const kbCol = await getCollection('support_kb_articles');
-  const articles = await kbCol.find({ active: true }).toArray();
+  let articles = await kbCol.find({ active: true }).toArray();
+  if (!articles.length) {
+    articles = BUILTIN_MRQ_KB;
+    Promise.resolve().then(async () => {
+      const now = new Date().toISOString();
+      for (const a of BUILTIN_MRQ_KB) {
+        if (!(await kbCol.findOne({ id: a.id }))) {
+          await kbCol.insertOne({ ...a, created_at: now, updated_at: now }).catch(() => {});
+        }
+      }
+    }).catch(() => {});
+  }
   const q = String(queryText || '').toLowerCase();
   const errMsg = String((errorContext && errorContext.message) || '').toLowerCase();
   const errCode = String((errorContext && errorContext.code) || '').toLowerCase();
@@ -430,7 +504,10 @@ function registerSupportRoutes(app, { auth, getDb, getClientIp, getTransporter, 
     let unanswered = false;
     let aiUsed = false;
 
-    if (cached && (Date.now() - cached.ts < FAQ_CACHE_TTL_MS)) {
+    const isGreeting = /^(hi|hello|hey|hii+|good\s*(morning|afternoon|evening)|namaste)\b[!.\s]*$/i.test(cleanUserMsg);
+    if (isGreeting) {
+      replyText = `Hello ${ctx.userName || 'there'}! 👋 Welcome to **MR Quoter Support**.\n\nI can help you with:\n- **Quotations & Invoices** (create, edit, status)\n- **Billing & GST** (CGST/SGST, IGST, discounts)\n- **Stock & Items** (add items, profiles, HSN, rates)\n- **Accounting & Ledger** (customer/supplier ledger, cash & bank float, vouchers)\n- **PDF Export & Letterhead**\n\nJust type your question below, or click **"Raise a ticket"** if you need our team directly!`;
+    } else if (cached && (Date.now() - cached.ts < FAQ_CACHE_TTL_MS)) {
       replyText = cached.reply;
       aiUsed = true;
     } else {
