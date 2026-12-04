@@ -307,8 +307,7 @@ async function searchKbArticles(queryText, errorContext) {
   });
 
   scored.sort((a, b) => b.score - a.score);
-  const top = scored.filter(x => x.score > 0).slice(0, 5).map(x => x.art);
-  return top.length ? top : articles.slice(0, 3);
+  return scored.filter(x => x.score >= 3).slice(0, 5).map(x => x.art);
 }
 
 async function callClaudeSupport({ messages, kbArticles, errorContext, ownQuoteSummary }) {
