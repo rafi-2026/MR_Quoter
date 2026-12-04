@@ -1210,6 +1210,7 @@
         brand: brandEl ? brandEl.value.trim() : '',
         category: catEl ? catEl.value.trim() : 'profile',
         name: $('.l_name', r) ? $('.l_name', r).value.trim() : '',
+        desc: $('.l_desc', r) ? $('.l_desc', r).value.trim() : '',
         hsn: hsnEl ? hsnEl.value.trim() : '7610',
         qty: Number($('.l_qty', r) ? $('.l_qty', r).value : 1) || 0,
         unit: ($('.l_unit', r) ? $('.l_unit', r).value.trim() : '') || 'mtr',
@@ -1282,7 +1283,10 @@
 
       return `
         <tr data-lineid="${l.id || i}">
-          <td><input type="text" class="l_name" value="${esc(l.name || '')}" style="min-width:160px" ${isLocked ? 'disabled' : ''}></td>
+          <td style="min-width:200px">
+            <input type="text" class="l_name" value="${esc(l.name || '')}" placeholder="Item Name (e.g. Gypsum Partition)" style="width:100%;min-width:180px;font-weight:700" ${isLocked ? 'disabled' : ''}>
+            <textarea class="l_desc" rows="2" placeholder="Particulars / Specification (e.g. using GI sections and gypsum board 12.5mm)" style="width:100%;min-width:180px;margin-top:4px;font-weight:400;font-size:0.82rem;resize:vertical" ${isLocked ? 'disabled' : ''}>${esc(l.desc || '')}</textarea>
+          </td>
           <td><input type="text" class="l_hsn" value="${esc(l.hsn || '7610')}" style="width:70px" ${isLocked ? 'disabled' : ''}></td>
           <td><input type="number" step="any" class="l_qty" value="${l.qty != null ? l.qty : 1}" style="width:65px;text-align:right" ${isLocked ? 'disabled' : ''}></td>
           <td><input type="text" class="l_unit" value="${esc(l.unit || 'sqft')}" style="width:50px" ${isLocked ? 'disabled' : ''}></td>

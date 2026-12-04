@@ -6177,7 +6177,16 @@
       const fullTime = `${pad(h12)}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${ampm}`;
       const shortTime = `${pad(h12)}:${pad(d.getMinutes())} ${ampm}`;
       if (el) {
-        el.innerHTML = `<div style="color:#64748b;font-weight:500;font-size:0.76rem">📅 ${days[d.getDay()]}, ${pad(d.getDate())} ${MON[d.getMonth()]} ${d.getFullYear()}</div><div style="color:#4f46e5;font-weight:700;font-size:1rem;margin-top:2px;letter-spacing:.02em">⏰ ${fullTime}</div>`;
+        let tEl = el.querySelector('#liveClockTime');
+        if (!tEl) {
+          el.innerHTML = `<div style="color:#64748b;font-weight:500;font-size:0.76rem" id="liveClockDate"></div><div style="color:#4f46e5;font-weight:700;font-size:1rem;margin-top:2px;letter-spacing:.02em" id="liveClockTime"></div>`;
+          tEl = el.querySelector('#liveClockTime');
+        }
+        const dEl = el.querySelector('#liveClockDate');
+        const dateStr = `📅 ${days[d.getDay()]}, ${pad(d.getDate())} ${MON[d.getMonth()]} ${d.getFullYear()}`;
+        if (dEl && dEl.textContent !== dateStr) dEl.textContent = dateStr;
+        const timeStr = `⏰ ${fullTime}`;
+        if (tEl && tEl.textContent !== timeStr) tEl.textContent = timeStr;
       }
       if (mobEl) {
         mobEl.textContent = `⏰ ${shortTime}`;
@@ -12546,8 +12555,12 @@ ${q.gst ? `<div class="mute sm" style="margin-top:4px">${t.inter ? 'IGST applied
       },
       toggleQuoteSide() {
         const qg = document.querySelector('.qg');
+        const side = document.getElementById('sideNav');
+        const app = document.querySelector('.app');
         if (!qg) return;
-        qg.classList.toggle('side-hidden');
+        const isHidden = qg.classList.toggle('side-hidden');
+        if (side) side.style.display = isHidden ? 'none' : '';
+        if (app) app.style.gridTemplateColumns = isHidden ? '1fr' : '';
         drawActs();
       },
       saveDraftQuote() {
