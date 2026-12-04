@@ -705,6 +705,7 @@
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button class="btn sm" id="btnDocSidePeek" type="button" title="Toggle Side Dashboard" style="display:none">☰ Menu</button>
           <button class="btn sm" id="btnDocFullView" type="button" title="Toggle Full-Width View">⛶ Full View</button>
           <div class="acts" id="docDetailActs"></div>
         </div>
@@ -960,6 +961,17 @@
     renderTotalsBox(d);
 
     const fvBtn = $('#btnDocFullView');
+    const peekBtn = $('#btnDocSidePeek');
+    if (peekBtn) {
+      peekBtn.onclick = () => {
+        const side = document.getElementById('sideNav');
+        const app = document.querySelector('.app');
+        if (!side) return;
+        const hidden = side.style.display === 'none';
+        side.style.display = hidden ? '' : 'none';
+        if (app) app.style.gridTemplateColumns = hidden ? '' : '1fr';
+      };
+    }
     if (fvBtn) {
       fvBtn.onclick = () => {
         const qg = $('.qg', m);
@@ -969,12 +981,14 @@
         if (!isFull) {
           fvBtn.dataset.full = '1';
           fvBtn.textContent = '🗗 Exit Full View';
+          if (peekBtn) peekBtn.style.display = '';
           if (qg) qg.style.gridTemplateColumns = '1fr';
           if (side) side.style.display = 'none';
           if (app) app.style.gridTemplateColumns = '1fr';
         } else {
           fvBtn.dataset.full = '0';
           fvBtn.textContent = '⛶ Full View';
+          if (peekBtn) peekBtn.style.display = 'none';
           if (qg) qg.style.gridTemplateColumns = '';
           if (side) side.style.display = '';
           if (app) app.style.gridTemplateColumns = '';
