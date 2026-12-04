@@ -13526,6 +13526,34 @@ ${q.gst ? `<div class="mute sm" style="margin-top:4px">${t.inter ? 'IGST applied
     })();
 
   </script>
+  <footer id="mrqLegalFooter" style="text-align:center;padding:10px 16px;font-size:12px;color:#64748b;border-top:1px solid rgba(139,92,246,0.15);background:rgba(255,255,255,0.65)">
+    <span>&copy; 2026 to 2027 MRQuoter.in. All Rights Reserved.</span>
+    &nbsp;&middot;&nbsp;
+    <a href="#" id="mrqPrivacyLink" style="color:#6d28d9;text-decoration:none">Privacy Policy</a>
+    &nbsp;&middot;&nbsp;
+    <a href="#" id="mrqCookieLink" style="color:#6d28d9;text-decoration:none">Cookie Policy</a>
+  </footer>
+  <script>
+    (function () {
+      function showLegal(title, html) {
+        if (typeof window.modal === 'function') {
+          window.modal({ title: title, body: html, okText: 'Close' });
+        } else {
+          alert(title);
+        }
+      }
+      var p = document.getElementById('mrqPrivacyLink');
+      var c = document.getElementById('mrqCookieLink');
+      if (p) p.onclick = function (e) {
+        e.preventDefault();
+        showLegal('Privacy Policy — MRQuoter.in', '<p>MRQuoter.in stores only the business, quotation, billing, and accounting data you enter for your company. Each company\'s data is isolated by company ID.</p><p>Support chat transcripts and tickets are stored securely to troubleshoot issues and improve the software. Sensitive tokens/passwords are masked automatically.</p>');
+      };
+      if (c) c.onclick = function (e) {
+        e.preventDefault();
+        showLegal('Cookie Policy — MRQuoter.in', '<p>MRQuoter.in uses strictly necessary HttpOnly session cookies (<code>qdsession</code>) to keep you securely signed in and protect against CSRF/unauthorized access.</p><p>We do not use third-party advertising or tracking cookies.</p>');
+      };
+    })();
+  </script>
 </body>
 
 </html>
