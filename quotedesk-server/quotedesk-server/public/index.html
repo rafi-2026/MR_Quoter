@@ -12061,10 +12061,10 @@ ${(function () { try { const el = buildQuotePages(q); return el ? el.outerHTML :
     ${ctr}
   </div>
   <div class="ln-b">
-    <div style="display:flex;flex-direction:column;align-items:center;min-width:64px;gap:6px">
+    <div style="display:flex;flex-direction:column;align-items:center;width:112px;min-width:112px;max-width:112px;flex-shrink:0;gap:6px;overflow:hidden">
       ${glyph(l.glyph || 'slider')}
-      <div id="svgprev_${l.id}" style="margin-top:4px">
-        ${num(l.w) > 0 && num(l.h) > 0 ? windowSvg({ type: l.glyph || 'slider', w: num(l.w), h: num(l.h), maxW: 100, maxH: 75 }) : ''}
+      <div id="svgprev_${l.id}" style="margin-top:4px;width:100%;max-width:108px;overflow:hidden;display:flex;justify-content:center">
+        ${num(l.w) > 0 && num(l.h) > 0 ? windowSvg({ type: l.glyph || 'slider', w: num(l.w), h: num(l.h), maxW: 96, maxH: 72 }) : ''}
       </div>
     </div>
     <div class="ln-f">
