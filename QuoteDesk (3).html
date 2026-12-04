@@ -5002,7 +5002,19 @@
         if (r.name === 'documents' || r.name === 'document' || r.name === 'accounting') {
           window.dispatchEvent(new CustomEvent('qd:realtime-sync', { detail: ev || { resource: r.name } }));
         } else if (typeof renderCurrentRouteInPlace === 'function') {
-          renderCurrentRouteInPlace();
+          try {
+        renderCurrentRouteInPlace();
+      } catch (err) {
+        console.error('[MR_Quoter View Error]', err);
+        const mEl = $('#main');
+        if (mEl) {
+          mEl.innerHTML = `<div class="card" style="max-width:540px;margin:28px auto;padding:24px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b">
+            <h3 style="margin:0 0 8px">Something went wrong loading this screen</h3>
+            <div class="sm" style="margin-bottom:14px;word-break:break-word">${esc(err && err.message ? err.message : String(err))}</div>
+            <button class="btn pri sm" type="button" onclick="renderApp()">Retry</button>
+          </div>`;
+        }
+      }
         }
 
         requestAnimationFrame(() => {
@@ -6136,7 +6148,19 @@
         if (RealtimeSync.getStatus() === 'offline') RealtimeSync.connect();
         RealtimeSync.updateStatusPills();
       }
-      renderCurrentRouteInPlace();
+      try {
+        renderCurrentRouteInPlace();
+      } catch (err) {
+        console.error('[MR_Quoter View Error]', err);
+        const mEl = $('#main');
+        if (mEl) {
+          mEl.innerHTML = `<div class="card" style="max-width:540px;margin:28px auto;padding:24px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b">
+            <h3 style="margin:0 0 8px">Something went wrong loading this screen</h3>
+            <div class="sm" style="margin-bottom:14px;word-break:break-word">${esc(err && err.message ? err.message : String(err))}</div>
+            <button class="btn pri sm" type="button" onclick="renderApp()">Retry</button>
+          </div>`;
+        }
+      }
       window.scrollTo(0, 0);
       const mainEl = $('#main');
       if (mainEl && window.FM && window.FM.pageEnter) {
