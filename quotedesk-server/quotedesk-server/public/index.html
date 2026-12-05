@@ -12082,6 +12082,7 @@ ${(function () { try { const el = buildQuotePages(q); return el ? el.outerHTML :
       <div id="svgprev_${l.id}" style="margin-top:4px;width:100%;max-width:108px;overflow:hidden;display:flex;justify-content:center">
         ${num(l.w) > 0 && num(l.h) > 0 ? windowSvg({ type: l.glyph || 'slider', w: num(l.w), h: num(l.h), maxW: 96, maxH: 72 }) : ''}
       </div>
+      ${typeof lineImgEditorHTML === 'function' ? lineImgEditorHTML(l) : ''}
     </div>
     <div class="ln-f">
       <label class="f s4">
