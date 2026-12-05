@@ -12730,17 +12730,27 @@ ${q.gst ? `<div class="mute sm" style="margin-top:4px">${t.inter ? 'IGST applied
         modal({
           title: '📐 Site Measurement Sheet (M-Sheet)',
           wide: true,
-          body: `<div class="mute sm" style="margin-bottom:12px">
-            Enter site measurements in <b>millimeters (mm)</b>. The system converts mm into billing feet using company rounding (rule 1.3). Compare actual area vs billing area and click <b>Import to Quote</b> to append these items.
+          body: `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+            <div class="mute sm" style="flex:1;min-width:220px">
+              Enter site measurements in <b>mm, inch, or ft</b>. The system converts into billing feet using company rounding (rule 1.3) and clicks <b>Import to Quote</b> to append.
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:0.85rem;font-weight:600">
+              Unit:
+              <select id="msheetUnitSel" style="padding:4px 8px;border-radius:6px">
+                <option value="mm">Millimetres (mm)</option>
+                <option value="inch">Inches (inch)</option>
+                <option value="ft">Feet (ft)</option>
+              </select>
+            </label>
           </div>
           <div style="max-height:360px;overflow-y:auto;margin-bottom:14px">
             <table class="tbl" id="msheetTbl">
               <thead>
                 <tr>
                   <th>Location / Mark</th>
-                  <th>Window Type</th>
-                  <th style="width:90px">W (mm)</th>
-                  <th style="width:90px">H (mm)</th>
+                  <th>Product / Window Type</th>
+                  <th style="width:90px" id="msheetWHead">W (mm)</th>
+                  <th style="width:90px" id="msheetHHead">H (mm)</th>
                   <th style="width:60px">Qty</th>
                   <th>W (ft)</th>
                   <th>H (ft)</th>
@@ -12767,22 +12777,23 @@ ${q.gst ? `<div class="mute sm" style="margin-top:4px">${t.inter ? 'IGST applied
               if (r.wMm > 0 && r.hMm > 0) {
                 const wFt = CostingEngine.roundFeetFromMm(r.wMm);
                 const hFt = CostingEngine.roundFeetFromMm(r.hMm);
-                const tpl = templates.find(t => t.id === r.tplId) || templates[0];
+                const isCustom = r.tplId === '__custom__';
+                const tpl = !isCustom ? (templates.find(t => t.id === r.tplId) || templates[0]) : null;
                 Q.lines.push({
                   id: uid(),
                   type: 'size',
-                  template_id: tpl.id,
-                  name: tpl.name,
-                  spec: (tpl.series || 'Domal 27') + ' Series',
+                  template_id: isCustom ? '' : tpl.id,
+                  name: isCustom ? (r.customName || 'Custom Product') : tpl.name,
+                  spec: isCustom ? 'Custom' : ((tpl.series || 'Domal 27') + ' Series'),
                   tag: r.mark || '',
                   loc: r.loc || '',
-                  glyph: tpl.category === 'door' ? 'door' : 'slider',
+                  glyph: (!isCustom && tpl.category === 'door') ? 'door' : 'slider',
                   w: wFt,
                   h: hFt,
                   qty: r.qty || 1,
                   glass_id: r.glass || '6mm Toughened',
-                  mesh: tpl.allows_mesh !== false ? 'SS Mesh' : 'NA',
-                  handle: tpl.default_handle || 'Standard Handle',
+                  mesh: (!isCustom && tpl.allows_mesh !== false) ? 'SS Mesh' : 'NA',
+                  handle: (!isCustom && tpl.default_handle) ? tpl.default_handle : 'Standard Handle',
                   disc: 0,
                   rate: 0,
                   cost: 0
@@ -12797,6 +12808,21 @@ ${q.gst ? `<div class="mute sm" style="margin-top:4px">${t.inter ? 'IGST applied
             return true;
           }
         });
+
+        window.__MSHEET_UNIT__ = 'mm';
+        const toMm = (val, unit) => {
+          const v = num(val) || 0;
+          if (unit === 'inch') return v * 25.4;
+          if (unit === 'ft') return v * 304.8;
+          return v;
+        };
+        const fromMm = (mm, unit) => {
+          const m = num(mm) || 0;
+          if (!m) return '';
+          if (unit === 'inch') return Number((m / 25.4).toFixed(2));
+          if (unit === 'ft') return Number((m / 304.8).toFixed(2));
+          return Math.round(m);
+        };
 
         // Initialize M-Sheet rows state
         window.__MSHEET_ROWS__ = [
@@ -12850,11 +12876,18 @@ ${q.gst ? `<div class="mute sm" style="margin-top:4px">${t.inter ? 'IGST applied
             const hFt = r.hMm > 0 ? CostingEngine.roundFeetFromMm(r.hMm) : 0;
             const actualSqft = r.wMm > 0 && r.hMm > 0 ? ((r.wMm * r.hMm * (r.qty || 1) * 10.764) / 1000000).toFixed(2) : '0';
             const billingSqft = (wFt * hFt * (r.qty || 1)).toFixed(2);
+            const u = window.__MSHEET_UNIT__ || 'mm';
             return `<tr data-mrow="${i}">
               <td><input style="width:110px" value="${esc(r.mark || '')}" data-mi="${i}" data-mf="mark" placeholder="Mark / Loc"></td>
-              <td><select style="width:140px" data-mi="${i}" data-mf="tplId">${templates.map(t => `<option value="${t.id}" ${t.id === r.tplId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></td>
-              <td><input type="number" style="width:80px" value="${r.wMm || ''}" data-mi="${i}" data-mf="wMm"></td>
-              <td><input type="number" style="width:80px" value="${r.hMm || ''}" data-mi="${i}" data-mf="hMm"></td>
+              <td>
+                <select style="width:150px" data-mi="${i}" data-mf="tplId">
+                  ${templates.map(t => `<option value="${t.id}" ${t.id === r.tplId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+                  <option value="__custom__" ${r.tplId === '__custom__' ? 'selected' : ''}>Custom Product...</option>
+                </select>
+                ${r.tplId === '__custom__' ? `<input style="width:150px;margin-top:4px" value="${esc(r.customName || '')}" data-mi="${i}" data-mf="customName" placeholder="Enter product name">` : ''}
+              </td>
+              <td><input type="number" step="any" style="width:80px" value="${fromMm(r.wMm, u)}" data-mi="${i}" data-mf="wVal"></td>
+              <td><input type="number" step="any" style="width:80px" value="${fromMm(r.hMm, u)}" data-mi="${i}" data-mf="hVal"></td>
               <td><input type="number" style="width:50px" value="${r.qty || 1}" data-mi="${i}" data-mf="qty"></td>
               <td class="r td-wft" style="font-weight:700;color:var(--pri)">${wFt} ft</td>
               <td class="r td-hft" style="font-weight:700;color:var(--pri)">${hFt} ft</td>
@@ -12868,13 +12901,28 @@ ${q.gst ? `<div class="mute sm" style="margin-top:4px">${t.inter ? 'IGST applied
 
         setTimeout(() => {
           renderMRows();
+          const unitSel = $('#msheetUnitSel');
+          if (unitSel) {
+            unitSel.onchange = () => {
+              window.__MSHEET_UNIT__ = unitSel.value || 'mm';
+              const lbl = window.__MSHEET_UNIT__;
+              const wh = $('#msheetWHead'), hh = $('#msheetHHead');
+              if (wh) wh.textContent = `W (${lbl})`;
+              if (hh) hh.textContent = `H (${lbl})`;
+              renderMRows();
+            };
+          }
           const modalBody = $('#msheetTbl');
           if (modalBody) {
             modalBody.oninput = e => {
               const t = e.target;
               if (t.dataset.mi !== undefined) {
                 const i = +t.dataset.mi, f = t.dataset.mf;
-                window.__MSHEET_ROWS__[i][f] = ['wMm', 'hMm', 'qty'].includes(f) ? num(t.value) : t.value;
+                const u = window.__MSHEET_UNIT__ || 'mm';
+                if (f === 'wVal') window.__MSHEET_ROWS__[i].wMm = toMm(t.value, u);
+                else if (f === 'hVal') window.__MSHEET_ROWS__[i].hMm = toMm(t.value, u);
+                else if (f === 'qty') window.__MSHEET_ROWS__[i].qty = num(t.value);
+                else window.__MSHEET_ROWS__[i][f] = t.value;
                 updateRowCalc(i);
               }
             };
@@ -12883,7 +12931,7 @@ ${q.gst ? `<div class="mute sm" style="margin-top:4px">${t.inter ? 'IGST applied
               if (t && t.dataset && t.dataset.mf === 'tplId') {
                 const i = +t.dataset.mi;
                 window.__MSHEET_ROWS__[i].tplId = t.value;
-                updateRowCalc(i);
+                renderMRows();
               }
             };
             modalBody.onclick = e => {
